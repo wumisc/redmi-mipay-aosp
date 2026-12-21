@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wumisc MiNFC Compat (v0.6)
+  Implementation inspired by Athens (YuanHuakk/athens_manifest, Apache-2.0):
+  keep AOSP com.android.nfc and register the HyperOS "mi_nfc" binder service
+  in the NFC shared UID process instead of replacing AOSP NFC with NQNfcNci.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.wumisc.minfc"
+    android:sharedUserId="android.uid.nfc"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <application android:name=".NfcCompatApplication"
+        android:label="@string/app_name"
+        android:allowBackup="false"
+        android:defaultToDeviceProtectedStorage="true"
+        android:directBootAware="true"
+        android:persistent="true">
+        <uses-library android:name="com.nxp.nfc.nq" android:required="false" />
+    </application>
+</manifest>

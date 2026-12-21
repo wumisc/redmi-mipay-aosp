@@ -1,0 +1,234 @@
+#!/system/bin/sh
+# ==========================================================
+# Redmi MiPay on AOSP v0.8.1 CN + Athens AOSP-NFC · late_start service
+# - 安装权限 APK / LSPosed 兼容模块 APK（首次）
+# - 对国内版账号、云服务、相册、云盘、智能卡、钱包做权限补齐
+# 全部幂等，失败不阻断开机
+# ==========================================================
+
+MODDIR=${0%/*}
+LOG=/data/adb/redmi-mipay-aosp-v04.log
+LSPOSED_PKG=io.github.wumisc.xiaomiport
+LSPOSED_APK="$MODDIR/files/XiaomiPortLsposed.apk"
+PERMS_APK="$MODDIR/files/MuyuMiCloudPerms.apk"
+
+log() {
+    echo "$(date '+%F %T') [service] $*" >> "$LOG" 2>/dev/null
+}
+
+pkg_installed() {
+    [ -n "$(pm path "$1" 2>/dev/null | head -n 1)" ]
+}
+
+wait_pm() {
+    # Some ROMs set sys.boot_completed while system_server is still busy finalizing
+    # packages (binder returns "Failed transaction" for 1-3 minutes on this xaga).
+    # Require three consecutive successful package-service responses spaced 5s apart.
+    stable=0
+    j=0
+    while [ "$j" -lt 90 ]; do
+        if [ -n "$(cmd package list packages -s android 2>/dev/null | grep '^package:android$')" ] && \
+           cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1; then
+            stable=$((stable + 1))
+            [ "$stable" -ge 3 ] && return 0
+        else
+            stable=0
+        fi
+        sleep 5
+        j=$((j + 1))
+    done
+    return 1
+}
+
+install_retry() {
+    apk="$1"; shift
+    j=0
+    while [ "$j" -lt 30 ]; do
+        # Never redirect pm/cmd output into /data/adb: system_server gets the output FD
+        # and binder returns "Failed transaction (2147483646)" on this KernelSU setup.
+        if pm install -r --user 0 "$@" "$apk" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 3
+        j=$((j + 1))
+    done
+    return 1
+}
+
+log "service begin"
+
+# 等待开机完成（最多 90 秒）
+i=0
+while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ "$i" -lt 45 ]; do
+    sleep 2
+    i=$((i + 1))
+done
+log "boot_completed=$(getprop sys.boot_completed 2>/dev/null) waited=$i"
+
+# 给 PackageManager / dexopt 留出稳定窗口，避免开机瞬间 binder transaction 失败
+sleep 45
+
+# boot_completed 置位瞬间 PackageManager 可能仍在忙（事务失败），等到 pm 真正可用再操作
+if wait_pm; then
+    log "package service ready"
+else
+    log "WARN package service not ready after wait, continuing anyway"
+fi
+
+# 1) 权限声明 APK（micloud-sdk / Mi Cloud 需要的 normal 权限）；已装则跳过
+if [ -f "$PERMS_APK" ]; then
+    if pkg_installed com.muyu.micloudperms; then
+        log "MuyuMiCloudPerms already installed"
+    else
+        cp "$PERMS_APK" /data/local/tmp/muyu-micloudperms.apk 2>/dev/null
+        chmod 644 /data/local/tmp/muyu-micloudperms.apk 2>/dev/null
+        if install_retry /data/local/tmp/muyu-micloudperms.apk; then
+            log "MuyuMiCloudPerms installed"
+        else
+            log "WARN MuyuMiCloudPerms install failed"
+        fi
+    fi
+fi
+
+# 2) LSPosed 兼容模块 APK：首次自动安装；之后用户在 LSPosed 管理器启用并勾选作用域
+if [ -f "$LSPOSED_APK" ]; then
+    cur_ver=$(dumpsys package "$LSPOSED_PKG" 2>/dev/null | grep -m1 'versionName=' | sed 's/.*versionName=//')
+    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "0.7" ]; then
+        log "LSPosed module already installed: $LSPOSED_PKG version=$cur_ver"
+    else
+        cp "$LSPOSED_APK" /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
+        chmod 644 /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
+        if install_retry /data/local/tmp/xiaomi-port-lsposed.apk; then
+            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 0.7, reboot and enable in LSPosed manager"
+        else
+            log "WARN LSPosed module auto-install failed; install $LSPOSED_APK manually"
+        fi
+    fi
+fi
+
+# 3) 账号 / 云服务：按 muyu 模块做法用 --force-queryable 重装（仅在尚未 override 时执行）并授权
+for pair in \
+    "com.xiaomi.account:/system_ext/priv-app/MIUIXiaomiAccount/MIUIXiaomiAccount.apk" \
+    "com.miui.cloudservice:/system_ext/priv-app/MIUICloudService/MIUICloudService.apk" \
+    "com.miui.gallery:/system_ext/priv-app/MiuiGallery/MiuiGallery.apk" \
+    "com.miui.newmidrive:/system_ext/app/MiDrive/MiDrive.apk"; do
+    pkg=${pair%%:*}
+    apk=${pair#*:}
+    if pkg_installed "$pkg"; then
+        if dumpsys package "$pkg" 2>/dev/null | grep -qE 'forceQueryable=true|forceQueryable=false \(override=true\)'; then
+            log "already force-queryable: $pkg"
+        elif [ -f "$apk" ]; then
+            if install_retry "$apk" --force-queryable; then
+                log "reinstalled --force-queryable: $pkg"
+            else
+                log "WARN install --force-queryable failed: $pkg"
+            fi
+        else
+            log "WARN apk missing for $pkg: $apk"
+        fi
+    else
+        log "WARN package not registered by PMS: $pkg"
+    fi
+done
+
+# 账号 / 云服务 runtime 权限与后台白名单（对齐 muyu-xiaomi-account/service.sh）
+for pkg in com.xiaomi.account com.miui.cloudservice; do
+    if ! pkg_installed "$pkg"; then
+        log "skip grants, package not installed: $pkg"
+        continue
+    fi
+    for perm in \
+        android.permission.GET_ACCOUNTS \
+        android.permission.READ_PHONE_STATE \
+        android.permission.POST_NOTIFICATIONS \
+        android.permission.READ_CONTACTS \
+        android.permission.WRITE_CONTACTS \
+        android.permission.READ_CALL_LOG \
+        android.permission.READ_SMS \
+        android.permission.ACCESS_FINE_LOCATION \
+        android.permission.ACCESS_COARSE_LOCATION \
+        android.permission.CAMERA \
+        android.permission.RECORD_AUDIO \
+        android.permission.BLUETOOTH_CONNECT; do
+        pm grant "$pkg" "$perm" >/dev/null 2>&1
+    done
+    appops set "$pkg" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
+    dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1
+    log "grants done: $pkg"
+done
+
+# 3b) 相册 / 小米云盘：媒体、存储、通知与全文件访问（用于相册云同步与云盘上传下载）
+for pkg in com.miui.gallery com.miui.newmidrive; do
+    if ! pkg_installed "$pkg"; then
+        log "skip gallery/drive grants, package not installed: $pkg"
+        continue
+    fi
+    for perm in \
+        android.permission.READ_EXTERNAL_STORAGE \
+        android.permission.WRITE_EXTERNAL_STORAGE \
+        android.permission.READ_MEDIA_IMAGES \
+        android.permission.READ_MEDIA_VIDEO \
+        android.permission.READ_MEDIA_VISUAL_USER_SELECTED \
+        android.permission.READ_MEDIA_AUDIO \
+        android.permission.ACCESS_MEDIA_LOCATION \
+        android.permission.POST_NOTIFICATIONS \
+        android.permission.ACCESS_FINE_LOCATION \
+        android.permission.ACCESS_COARSE_LOCATION \
+        android.permission.READ_CONTACTS \
+        android.permission.GET_ACCOUNTS; do
+        pm grant "$pkg" "$perm" >/dev/null 2>&1
+    done
+    appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1
+    appops set "$pkg" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
+    dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1
+    log "grants done: $pkg"
+done
+
+# 4) 智能卡 / 钱包 / 支付桥 runtime 权限（能授则授，不能授忽略）
+for pkg in com.miui.tsmclient com.mipay.wallet com.miui.nextpay; do
+    if ! pkg_installed "$pkg"; then
+        log "skip grants, package not installed: $pkg"
+        continue
+    fi
+    for perm in \
+        android.permission.ACCESS_FINE_LOCATION \
+        android.permission.ACCESS_COARSE_LOCATION \
+        android.permission.READ_PHONE_STATE \
+        android.permission.READ_PHONE_NUMBERS \
+        android.permission.READ_CONTACTS \
+        android.permission.GET_ACCOUNTS \
+        android.permission.CAMERA \
+        android.permission.POST_NOTIFICATIONS; do
+        pm grant "$pkg" "$perm" >/dev/null 2>&1
+    done
+    appops set "$pkg" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
+    dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1
+    log "grants done: $pkg"
+done
+
+# 5) AOSP NFC + NfcCompat(mi_nfc) 状态与关键包路径
+mi_ok=0
+j=0
+while [ "$j" -lt 15 ]; do
+    if service list 2>/dev/null | grep -q 'mi_nfc'; then
+        mi_ok=1
+        break
+    fi
+    sleep 1
+    j=$((j + 1))
+done
+log "mi_nfc binder registered=$mi_ok (waited=${j}s)"
+if [ "$mi_ok" != "1" ]; then
+    log "WARN mi_nfc missing; last NfcCompat/NFC logcat lines:"
+    logcat -d -t 300 2>/dev/null | grep -iE 'WumiscMiNfcCompat|io.github.wumisc.minfc|NfcService|AndroidRuntime' | tail -n 35 >> "$LOG" 2>/dev/null
+fi
+
+for pkg in com.android.nfc io.github.wumisc.minfc com.miui.tsmclient com.mipay.wallet com.miui.nextpay \
+           com.unionpay.tsmservice.mi com.xiaomi.account com.miui.cloudservice \
+           com.miui.gallery com.miui.newmidrive "$LSPOSED_PKG"; do
+    path=$(pm path "$pkg" 2>/dev/null | head -n 1)
+    log "pm path $pkg -> ${path:-NOT_FOUND}"
+done
+
+log "service done"
+exit 0

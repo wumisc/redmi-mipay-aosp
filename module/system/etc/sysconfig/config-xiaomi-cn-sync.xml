@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config>
+    <hidden-api-whitelisted-app package="com.xiaomi.account"/>
+    <hidden-api-whitelisted-app package="com.miui.cloudservice"/>
+    <hidden-api-whitelisted-app package="com.miui.gallery"/>
+    <hidden-api-whitelisted-app package="com.miui.newmidrive"/>
+    <hidden-api-whitelisted-app package="com.miui.tsmclient"/>
+    <hidden-api-whitelisted-app package="com.mipay.wallet"/>
+    <hidden-api-whitelisted-app package="com.miui.nextpay"/>
+    <hidden-api-whitelisted-app package="io.github.wumisc.minfc"/>
+    <allow-in-power-save package="com.miui.cloudservice"/>
+    <allow-in-power-save package="com.miui.gallery"/>
+    <allow-in-power-save package="com.miui.newmidrive"/>
+</config>

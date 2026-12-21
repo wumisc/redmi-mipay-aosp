@@ -1,0 +1,6 @@
+id=redmi-mipay-aosp-poc
+name=Redmi MiPay on AOSP (Full Stack PoC)
+version=v0.8.1-athens-aosp-nfc-los24
+versionCode=16
+author=wumisc
+description=类原生实验模块 v0.8.1（致敬 Athens）：AOSP NFC + NfcCompat(mi_nfc)+永久 sepolicy；micloud-sdk 注入 pubsub/IdProviderImpl/MiuiBuild 兼容桩；CN 账号/云服务/云盘/相册同步/钱包及 arm64 原生库；Patched SecureElement OMAPI fullaccess；micloud-sdk 兼容桩并入 org.apache.http.legacy.jar；nfc 签名

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- PixelOS/AOSP 没有 MIUI 平台权限定义；PoC 先按 normal 放行 -->
+    <permission android:name="com.miui.permission.ACCESS_ESE" android:protectionLevel="normal"/>
+</permissions>

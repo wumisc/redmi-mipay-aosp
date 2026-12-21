@@ -1,0 +1,4 @@
+# 小米智能卡移植 · KernelSU SELinux 规则（空格分隔语法，非 Magisk 冒号语法）
+# servicemanager 在 post-fs-data 之前启动，此时拿不到 plat_service_contexts 里的 mi_nfc 标签，
+# NfcCompat 注册 mi_nfc 会被标为 default_android_service；允许 nfc 域 add 该服务。
+allow nfc default_android_service service_manager add

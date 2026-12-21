@@ -1,0 +1,37 @@
+# 构建产物与工作目录（体积大、可重建）
+/build/
+/dist/
+/staging/
+/refs/
+/keys/
+__pycache__/
+*.pyc
+*.idsig
+*.class
+
+# 第三方二进制资产：本仓库只存源码，不提交 APK/JAR/SO 等（含第三方版权材料）
+*.apk
+*.jar
+*.so
+*.dex
+*.vdex
+*.odex
+*.zip
+*.tar
+*.gz
+*.xz
+
+# 媒体与临时文件
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.log
+*.tmp
+
+# 编译中间目录
+compat/**/out/
+compat/**/build/
+lsposed-src/build/
+lsposed-src/out/
+lsposed-src/classes/

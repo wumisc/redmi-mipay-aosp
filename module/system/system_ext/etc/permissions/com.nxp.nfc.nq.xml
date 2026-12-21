@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v0.6 Athens-style: com.nxp.nfc.nq.jar contains the modern NXP jar,
+     so NxpNfcAdapter uses AOSP NfcOemExtension / sendVendorNciMessage. -->
+<permissions>
+    <library name="com.nxp.nfc.nq"
+        file="/system_ext/framework/com.nxp.nfc.nq.jar" />
+</permissions>

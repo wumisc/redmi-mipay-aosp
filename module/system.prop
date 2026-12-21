@@ -1,0 +1,12 @@
+# xaga (22041216C) · LineageOS 24 小米服务环境伪装
+ro.mi.os.version.incremental=OS4.0.11.0.XHPCNXM
+ro.mi.os.version.name=OS4.0.11.0.XHPCNXM
+ro.mi.os.version.code=4
+ro.miui.ui.version.name=OS4
+ro.miui.ui.version.code=4
+ro.miui.region=CN
+ro.miui.cust_variant=cn
+ro.miui.build.region=cn
+ro.product.mod_device=xaga
+ro.vendor.se.type=HCE,UICC,eSE
+ro.se.type=eSE,HCE,UICC

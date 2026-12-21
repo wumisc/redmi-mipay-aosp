@@ -1,0 +1,78 @@
+# redmi-mipay-aosp
+
+在类原生 Android 17（Project Infinity-X 4.3 / LineageOS 24 基线，KernelSU，xaga / Redmi Note 11T Pro+ 22041216C）上移植**国内版小米智能卡（交通卡/门禁卡）+ 小米钱包 + 小米账号 + 云服务 + 云盘 + 相册云同步**的 KernelSU 模块源码工作区。
+
+> 本仓库**只保存源码、脚本与文档**，不包含任何第三方 APK/JAR/SO 或打包后的模块 zip（完整包见下方“模块包下载”）。
+
+## 当前版本：v0.8.1（Athens 致敬版）
+
+`module/module.prop`：`version=v0.8.1-athens-aosp-nfc-los24`，`versionCode=16`
+
+### v0.8.1 已做的主要修复（均已真机验证）
+
+- **AOSP NFC + NfcCompat(`io.github.wumisc.minfc`)**：保留 AOSP NFC，自编 `NfcCompat.apk` 以 `android.uid.nfc` 注册 `mi_nfc` Binder，并补 `sepolicy.rule` 永久放行；`com.nxp.nfc.nq` 指向现代 NXP 库别名。
+- **CN MITSMClient 补丁**：`tools/patch-tsm-athens.py` 给签名权限加 `knownCerts`、放行原签钱包、versionCode +1；CTA 代理返回 `RESULT_FIRST_USER`。
+- **真实账号登录可见**：`module/service.sh` 开机自动 `reinstalled --force-queryable` + `pm grant`（含 `GET_ACCOUNTS`、`READ_CONTACTS`、`READ_PHONE_STATE`、定位等），并在日志输出 `grants done: <pkg>`；修复了 root 脚本把 `pm` 输出重定向到 `/data/adb` 下日志导致 `Failure calling service package` 的坑。
+- **交通卡 NFC 异常修复**：`tools/patch-secure-element.py` 反编译并替换 `/system/app/SecureElement/SecureElement.apk` 的 `AccessControlEnforcer.readSecurityProfile()`，令 OMAPI 走 `mFullAccess=true`，绕过 eSE ARA-M 对重签 CN APK 的拒绝；用 AOSP platform testkey 重签以保持 `android.uid.se` 共享 UID 兼容。真机已验证 TSM 读取 eSE CPLC/APDU 正常并能加载真实交通卡产品（如盛京通）。
+- **小米钱包 `IdProviderImpl` 缺失修复**：`tools/prepare-los-v06.py` 的 `merge_http_legacy_jar()` 把兼容桩 dex 合并进 `org.apache.http.legacy.jar`（`classes2.dex`），无需重签钱包。
+- **中文版全栈**：CN 小米账号、云服务、云盘、相册、钱包（原签）、MINextpay、UPTsmService（银联原签）。
+- **相册云同步开关**：真机确认 `SyncUtil.isGalleryCloudSyncable()` 需要 `sync_auto_setting=1` 且 `ContentResolver.getSyncAutomatically(account, "com.miui.gallery.cloud.provider")` 为真；`settings put secure sync_auto_setting 1` 可打开总开关（相册同步仍需账号在线态有效）。
+
+### 真机验证结论（v0.8.1 重启后）
+
+- `post-fs-data.sh`：`/system/app/SecureElement/SecureElement.apk`（127398 bytes）overlay 成功，`/system/framework/org.apache.http.legacy.jar`（494819 bytes）生效。
+- `service.sh`：7 个包授权完成（`grants done: ...`），`mi_nfc binder registered=1`。
+- 智能卡：进入 `CardListActivity`，eSE APDU 正常，无 crash。
+- 钱包：`MiFinanceActivity` 正常前台，无 crash，日志不再出现 `IdentifierManager: ClassNotFoundException`。
+- 云服务 / 云盘：账号已登录，云容量与云盘列表接口正常。
+- 相册：本地照片正常展示；打开同步总开关后系统弹出“云同步/立即同步”页面。若要完成相册真实云端上传/下载，可能需要在系统里重新验证一次小米账号（QuickLogin/安全验证，需要用户本人输入密码或验证码）。
+
+### 待办 / 未完成
+
+- 用户新提出的扩展需求（尚未实现）：小米健康、穿戴设备联动（手环/手表/耳机）、米家设备通知、设备互联、米家自由窗口、应用分屏等适配。
+- 相册云同步真实上传/下载未验证（受账号安全验证限制）。
+- 付费开卡、钱包支付等需用户本人账号操作。
+
+## 模块包下载（不上传 GitHub）
+
+- v0.8.1 完整包（约 306 MB，SHA-256 `b44089a3a598eb7a2ca250be0f7884e44c980343f4980cb0cd92963080ae0067`）：
+  https://aka.doubaocdn.com/s/LHU29JmArj
+- 中国移动云盘 `GitHub项目/redmi-mipay-aosp/` 同步待下次登录后补齐。
+
+## 仓库结构
+
+| 路径 | 说明 |
+|---|---|
+| `README.md` | 本文件，当前状态与使用说明 |
+| `PHASE8_V06_ATHENS_AOSP_NFC.md` | v0.6 阶段说明与风险（历史） |
+| `PHASE7_V05_CN_FULLSTACK.md`、`PHASE6_V04_FULLSTACK.md`、`PHASE5_LOS_FLASH_TEST.md`、`PHASE4_LOS_REPORT.md`、`PHASE3_REPORT.md`、`PHASE1_REPORT.md` | 各阶段报告（历史） |
+| `PLAN.md`、`RESEARCH.md`、`ANALYSIS.md`、`THIRD_PARTY_NOTICES.md`、`V04_STATIC_CHECK.md` | 计划、调研、静态分析、署名与检查记录 |
+| `module/` | 模块源码：`module.prop`、`post-fs-data.sh`、`service.sh`、`customize.sh`、`system.prop`、`sepolicy.rule`、`README.md` 以及权限/同步/selinux 配置（APK/JAR 等二进制不入库） |
+| `compat/nfc-compat/` | NfcCompat 源码（`io.github.wumisc.minfc`，注册 `mi_nfc`） |
+| `compat/cta-proxy/` | CTA 声明代理源码 |
+| `lsposed-src/` | LSPosed 兼容模块 `io.github.wumisc.xiaomiport` 源码与兼容桩 |
+| `tools/prepare-los-v06.py` | 幂等构建脚本：AOSP NFC + NfcCompat + TSM 补丁 + SecureElement 补丁 + http-legacy 合并 + CN 全栈资产装配 |
+| `tools/patch-tsm-athens.py` | 国行 MITSMClient 26.12 补丁（knownCerts / TSMFeatureProvider / versionCode） |
+| `tools/patch-secure-element.py` | SecureElement `AccessControlEnforcer` smali 补丁（OMAPI fullaccess） |
+| `tools/patch-account-aosp.py` | 账号 APK 兼容补丁 |
+| `tools/verify-module.py` | 模块静态自检（v0.8.1 / versionCode 16） |
+| `tools/build-module.sh` | 打包 `module/` 为 `dist/redmi-mipay-aosp-poc-<version>.zip` |
+| `tools/collect-*.sh`、`tools/extract-stock-pay.sh`、`tools/fetch_payload_range.py`、`tools/analyze-components.py` | 取包/采集/分析脚本 |
+| `tools/prepare-los-v05.py`、`v04`、`v03`、`stage-module-v2.py` | 历史版本构建脚本 |
+
+## 构建（需要自备第三方资产）
+
+构建脚本依赖未被提交到本仓库的第三方二进制资产（国行 HyperOS APK、AOSP `SecureElement.apk` / `org.apache.http.legacy.jar`、smali 工具 jar、AOSP platform testkey 等），请按脚本内路径放入对应目录后运行：
+
+```bash
+python3 tools/prepare-los-v06.py
+python3 tools/verify-module.py     # 应输出 [OK]
+bash tools/build-module.sh
+```
+
+真机刷入：KernelSU 管理器刷 zip → 重启 → 等待 `service.sh` 完成 → 首次使用先确认小米账号已登录，再打开钱包/智能卡/相册/云盘。日志：`/data/adb/redmi-mipay-aosp-v04.log`。
+
+## 致谢与许可
+
+- 参考并致敬 [YuanHuakk/athens_manifest](https://github.com/YuanHuakk/athens_manifest) 的 AOSP NFC / NfcCompat / CTA / 补丁思路（Apache-2.0，见 `THIRD_PARTY_NOTICES.md` 与 `LICENSES/Apache-2.0.txt`）。
+- 本项目源码以仓库内 LICENSE / 各文件声明为准；第三方 APK 版权归原厂商所有，不在本仓库分发。
