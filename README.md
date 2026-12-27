@@ -29,9 +29,13 @@
 
 ### 待办 / 未完成
 
-- 用户新提出的扩展需求（尚未实现）：小米健康、穿戴设备联动（手环/手表/耳机）、米家设备通知、设备互联、米家自由窗口、应用分屏等适配。
-- 相册云同步真实上传/下载未验证（受账号安全验证限制）。
-- 付费开卡、钱包支付等需用户本人账号操作。
+下一阶段计划见 [`NEXT_STAGE_PLAN.md`](NEXT_STAGE_PLAN.md)，顺序为：
+
+1. **M1 智能卡收尾验收（真机）**：完成交通卡真实充值/闸机刷卡、门禁模拟与重启/灭屏/NFC 切换稳定性矩阵。
+2. **M2 云服务/云盘/相册同步闭环（真机 + 用户安全验证）**：云盘上传/下载/删除，相册真实上传/下载，补只读诊断脚本。
+3. **M3 设备互联 `xiaomi-device-hub` v0.2（云端可做）**：真机 UI 验收、离线重连、场景、Token 加密、局域网发现、测试与外部调试包。
+4. **M4 MiPush 米家通知桥（ROM 侧，M3 稳定后）**：按 Athens Apache-2.0 作业移植 `MiPushNotificationBridge` 与 NMS 补丁。
+5. 暂缓：小米健康、手环/手表、妙享投屏、小米耳机 MMA SDK、Mi Pay 完整支付、自由窗口/分屏（已有独立 `native-window` 工程）。
 
 ## 模块包下载（不上传 GitHub）
 
@@ -44,6 +48,7 @@
 | 路径 | 说明 |
 |---|---|
 | `README.md` | 本文件，当前状态与使用说明 |
+| `NEXT_STAGE_PLAN.md` | 下一阶段计划（M1 智能卡收尾、M2 云/相册闭环、M3 设备互联、M4 MiPush） |
 | `PHASE8_V06_ATHENS_AOSP_NFC.md` | v0.6 阶段说明与风险（历史） |
 | `PHASE7_V05_CN_FULLSTACK.md`、`PHASE6_V04_FULLSTACK.md`、`PHASE5_LOS_FLASH_TEST.md`、`PHASE4_LOS_REPORT.md`、`PHASE3_REPORT.md`、`PHASE1_REPORT.md` | 各阶段报告（历史） |
 | `PLAN.md`、`RESEARCH.md`、`ANALYSIS.md`、`THIRD_PARTY_NOTICES.md`、`V04_STATIC_CHECK.md` | 计划、调研、静态分析、署名与检查记录 |
