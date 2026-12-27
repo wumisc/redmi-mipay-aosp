@@ -256,3 +256,16 @@
 - `xiaomi-aosp-enhance`：规则引擎（可在 JVM 单测）+ 电话/短信增强 App + 可选的 LSPosed 原型模块；
 - `xiaomi-aosp-ux`：启动器/Recents/小窗/控制中心；两个新工程后续可共用一个「系统增强」设置入口，但仓库和构建保持独立；
 - 需用户真机测试的项：CallScreeningService 角色授权、来电静音/拒接、默认短信 App 切换、拦截箱恢复、与小米智能卡快捷手势/系统权限无冲突。
+
+---
+
+## 9. 本土化痛点调研（2026-12-27 追加）
+
+完整调研见 [`LOCALIZATION_PAIN_POINTS.md`](LOCALIZATION_PAIN_POINTS.md)，按“现状/缺口/根因/适配方向/优先级”整理，并包含 39 条参考资料。
+
+**调研结论摘要**：
+1. 类原生缺的是**系统级默认服务链**（厂商推送、电话短信识别拦截、权限隐私、国内 NTP/captive portal/GPS、OAID、小窗/系统 App 体验），不是单点 APK。
+2. “伪装成 Flyme/国内 UI”只对**只看厂商字符串**的 App 有效；应做成**按包名兼容 profile（属性 + 类注入 + 服务桩一致）**，不能全局乱改；对 xaga 优先 HyperOS/MIUI profile。
+3. 现有 `module/system.prop` 已全局伪装 HyperOS 属性，但 `miui-compat-fix.jar` 仅注入 9 个 LSPosed 作用域，非作用域 App 看到 MIUI 属性但无类，存在被引到 MIUI 分支后崩溃的风险；需收拢成按包名 profile 或至少做服务一致性。
+4. 安全/支付/风控（Play Integrity、银行、微信/支付宝指纹支付）不承诺绕过；只补标准系统服务/SELinux 等可合法修复项，不能的明确降级。
+5. 下一批优先：①内网 captive portal/NTP 修复；②兼容 profile 重构；③`xiaomi-aosp-enhance` 电话/短信规则引擎 MVP；④日历农历/节假日兜底；⑤MiPush 系统推送框架 + 通用 OAID Provider 评估。
