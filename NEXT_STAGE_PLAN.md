@@ -215,3 +215,44 @@
 - 待 U1-U3 真机稳定后，再决定是否维护 LineageOS 24 派生分支/平台签名系统包；届时再把 Launcher/Recents/SystemUI 改动进 ROM，而不是长期依赖 LSPosed 挂系统 UI。
 
 **当前建议**：U0 与 M3 并行；真机窗口优先做 M1/M2，再用 U1 验证小窗手势。不要在真机未验证前直接大改 SystemUI 或 fork 整包 ROM。
+
+---
+
+## 8. AOSP 基础体验增强层（电话拦截 / 短信拦截 / 原生 App 增强，2026-12-27 追加）
+
+**定位**：类原生缺的不是 APK，而是「系统级规则 + 原生应用体验」。新增独立工程（建议名 `xiaomi-aosp-enhance`，与 `redmi-mipay-aosp` 服务底座、`xiaomi-aosp-ux` 启动器/小窗分开）：
+- 用标准系统能力做稳定的拦截核心；
+- 用 LSPosed hook 做快速原型和 UI 注入；
+- 稳定功能最终下沉到 AOSP 原生 Dialer / Messaging / Contacts / Calendar 的 fork 或 ROM 内置实现。
+
+**原则**：不直接拿小米电话/短信 APK 替换 AOSP（依赖 MIUI 电话框架、权限与私有数据表，移植成本高且升级易碎）；增强 AOSP 原生 App，保留 AOSP 的权限模型与可审计性。电话/短信规则和内容只存本机，不上传、不做云同步；所有拦截可恢复/可查看记录。
+
+### 8.1 电话拦截（优先走标准 API）
+
+- 独立 privileged App 实现 `CallScreeningService`（电话筛查角色 `ROLE_CALL_SCREENING`），模块 `service.sh` 或 ROM overlay 负责授予角色/权限；
+- 规则：黑名单、白名单、联系人/VIP 例外、前缀/正则、拒接未知号码、SIM 卡维度、免打扰时段；
+- 行为：静音拒接/挂断、不响铃不通知、拦截记录保存；用户可一键放行/恢复；
+- 兜底：若个别 ROM 的 RoleManager 角色不可用，再评估 hook `com.android.phone` / Telecom 的来电筛查路径，不把 hook 当第一实现。
+
+### 8.2 短信拦截（默认短信应用 + 可选 Telephony 兜底）
+
+- 短期：fork/扩展 AOSP Messaging（默认短信 App 角色），在 `SMS_DELIVER` 前做规则过滤与通知抑制，拦截内容进独立「拦截箱」数据库，支持恢复；
+- 规则：号码、关键词、正则、验证码/营销短信分类、双卡 SIM 维度、免打扰；
+- 长期（系统级、无需替换默认短信 App）：经真机验证后在 `com.android.phone` / `InboundSmsHandler` 或 ROM 侧加前置过滤；未验证前不盲目 hook Telephony。
+
+### 8.3 原生 App 增强（hook 原型 → fork/ROM）
+
+- **快捷原型**：独立 LSPosed 模块，作用域按需包含 `com.android.dialer`、`com.android.messaging`、`com.android.contacts`、`com.android.calendar`、`com.android.deskclock` 等；提供统一设置入口与规则引擎。
+- **可增强项（按优先级）**：
+  1. 拨号/短信：拦截规则入口、拦截记录页、通知操作、T9 搜索增强；
+  2. 日历：农历/节假日/节气、中国节假日调休显示（AOSP 日历弱项），与 L2 小米日历/云同步方案并行评估；
+  3. 通讯录：合并重复联系人、分组/黑名单联动；
+  4. 时钟/文件/设置：后续按使用频率补，不一次铺开。
+- **与 HyperOS 增强模块的区别**：HyperOS 系统 App 闭源，只能 hook；AOSP 有源码，长期应 fork 原生 App 或做 ROM overlay，hook 只作为低门槛原型/过渡方案，避免每个 Lineage 小版本追内部字段。
+
+### 8.4 模块边界与发布
+
+- `redmi-mipay-aosp`：只保留小米账号/云/卡包/钱包/相册等 L1 兼容；不塞入电话短信增强代码；
+- `xiaomi-aosp-enhance`：规则引擎（可在 JVM 单测）+ 电话/短信增强 App + 可选的 LSPosed 原型模块；
+- `xiaomi-aosp-ux`：启动器/Recents/小窗/控制中心；两个新工程后续可共用一个「系统增强」设置入口，但仓库和构建保持独立；
+- 需用户真机测试的项：CallScreeningService 角色授权、来电静音/拒接、默认短信 App 切换、拦截箱恢复、与小米智能卡快捷手势/系统权限无冲突。
