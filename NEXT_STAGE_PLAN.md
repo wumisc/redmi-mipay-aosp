@@ -167,3 +167,51 @@
 - 小米钱包银行卡/Mi Pay 完整支付；
 - 米家自由窗口/分屏（已有 `native-window` 独立工程，不在本仓库范围）；
 - 从 `XiaoMi/ha_xiaomi_home` 复制代码（许可证禁止用于 App 开发）。
+
+---
+
+## 7. 长期路线：一体化「小米服务底座 + 自研系统 UX」（2026-12-27 追加）
+
+**定位**：目标不是再堆一个兼容模块，而是逐步形成一套「LineageOS/Android 17 内核与框架 + 小米核心服务 + 自研 Launcher / Recents / 小窗 / 控制中心」的一体化系统体验。不 fork 整棵 Android；先以独立工程做垂直切片，稳定后再考虑平台签名系统包或 ROM 集成。
+
+### 7.1 三层边界（不把所有东西塞进同一个包）
+
+| 层 | 工程 | 职责 | 交付形态 |
+| --- | --- | --- | --- |
+| L1 服务兼容层 | `redmi-mipay-aosp` | 小米账号、云服务、云盘、相册、钱包、智能卡（交通卡/门禁卡）；快捷刷卡 hook；后续日历/相机兼容适配 | KernelSU 模块 + LSPosed 作用域（现有 v0.9.0） |
+| L2 应用能力层 | `xiaomi-device-hub` + 独立功能包 | 设备互联 4×2 小部件、QS 磁贴、二级控制面板；相册/日历/相机/卡包入口 | 独立 APK / 后续统一「小米中心」入口 |
+| L3 系统 UX 层 | 新工程建议名 `xiaomi-aosp-ux` | Launcher、最近任务（Recents）、自由小窗手势、控制中心/系统界面改造 | 先原型模块/独立系统 App，成熟后平台签名系统包或 ROM 内置 |
+
+**硬约束**：`redmi-mipay-aosp` 仍只放 L1 源码；UX 工程单独建仓，不把小窗/启动器代码混入卡包模块；`native-window` 继续保持独立，可被 UX 层作为小窗引擎对接；GitHub 仍只推源码，APK/模块包走外部链接并同步中国移动云盘。
+
+### 7.2 基础设施与应用补齐顺序
+
+1. **相册**：沿用已可本地展示的 CN 相册；等用户本人完成小米账号安全验证后闭环云同步（M2）。
+2. **日历（优先）**：分析 CN 小米日历 APK 与 AOSP `CalendarProvider` / 小米账号同步适配器的依赖；能复用账号与云服务就按 Gallery 同模式加权限与 priv-app；不能同步时退化为「本地日历 + CalDAV/ICS 导入」并记录明确边界。
+3. **相机（谨慎后置）**：MiuiCamera 依赖设备私有相机 HAL / MIUI 相机服务，xaga 类原生不一定兼容；先评估 Athens/设备树是否已有可用相机方案，优先 Lineage 相机/Aperture + 相册整合，不盲目移植导致主摄不可用。
+4. **设备互联**：继续 M3，4×2 小部件与 QS 磁贴作为 UX 层统一入口的基础组件。
+5. **卡包/智能卡**：v0.9.0 快捷刷卡作为系统手势第一块拼图；后续在控制中心/锁屏做统一入口。
+
+### 7.3 L3 自研 UX 的垂直切片
+
+**U0（云端可做）· 源码与可行性设计**
+- 拉 LineageOS 24 `Launcher3Quickstep` 相关源码（`RecentsView`、`TaskView`/`TaskViewTouchHelper`、`ActivityManagerWrapper`、`WMShell` 自由窗口/transition 相关类），写清「上滑小窗」改造点与权限/签名要求。
+- 评估 `enable_freeform_support`、`force_resizable_activities`、`ActivityOptions.setLaunchWindowingMode(FREEFORM)` 在 Android 17 / LineageOS 24 / Infinity-X 上的可用性；确认平台签名 Quickstep 是否能直接调用隐藏 API，还是需要 ROM 侧补丁。
+
+**U1 · 最近任务「上滑变自由小窗」**
+- 先做独立原型（LSPosed 原型模块或 Launcher3 fork 二选一，以源码验证结果决定），实现从 Recents 卡片上滑进入自由窗口并设置初始 bounds；保留下滑/菜单关闭任务，不与「上滑清理」冲突。
+- 复用/对接 `native-window` 的小窗能力；写清哪些在 Launcher 进程、哪些在 WMShell/SystemUI 进程。
+- 验收：真机上从任意 App 进最近任务 → 上滑卡片变可拖动/缩放小窗；返回全屏、关闭、旋转、分屏切换不崩。
+
+**U2 · Launcher / Recents 视觉与交互重做**
+- 自研桌面图标/文件夹/卡片风格、最近任务卡片布局、应用建议；接入 `xiaomi-device-hub` 4×2 小部件与智能卡快捷入口。
+- 保持可回退：原型阶段以独立 Launcher 或 LSPosed 模块承载，不改系统分区可卸载。
+
+**U3 · 系统界面融合**
+- 控制中心/Quick Settings 加小米设备互联与卡包入口；统一「小米中心」设置页（账号/云/设备/卡包/日历/相册同步状态）。
+- 评估 SystemUI/锁屏/手势冲突（v0.9.0 已占双击电源/Home/小白条，需给 UX 手势留统一配置入口）。
+
+**U4 · ROM 级集成（远期）**
+- 待 U1-U3 真机稳定后，再决定是否维护 LineageOS 24 派生分支/平台签名系统包；届时再把 Launcher/Recents/SystemUI 改动进 ROM，而不是长期依赖 LSPosed 挂系统 UI。
+
+**当前建议**：U0 与 M3 并行；真机窗口优先做 M1/M2，再用 U1 验证小窗手势。不要在真机未验证前直接大改 SystemUI 或 fork 整包 ROM。
