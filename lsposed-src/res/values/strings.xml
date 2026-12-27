@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">小米服务栈兼容模块</string>
-    <string name="module_description">类原生 Android 17 / LineageOS 24：小米账号、小米云服务、小米智能卡 (MITSMClient)，AOSP NFC 兼容层</string>
+    <string name="module_description">类原生 Android 17 / LineageOS 24：小米账号、小米云服务、小米智能卡 (MITSMClient)，AOSP NFC 兼容层；快捷刷卡（双击电源键/Home键/小白条）</string>
 
     <string-array name="xposed_scope">
         <item>com.xiaomi.account</item>
@@ -11,5 +11,7 @@
         <item>com.miui.nextpay</item>
         <item>com.miui.gallery</item>
         <item>com.miui.newmidrive</item>
+        <item>com.android.systemui</item>
+        <item>android</item>
     </string-array>
 </resources>

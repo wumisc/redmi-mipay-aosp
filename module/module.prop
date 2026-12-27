@@ -1,6 +1,6 @@
 id=redmi-mipay-aosp-poc
 name=Redmi MiPay on AOSP (Full Stack PoC)
-version=v0.8.1-athens-aosp-nfc-los24
-versionCode=16
+version=v0.9.0-athens-aosp-nfc-los24
+versionCode=17
 author=wumisc
-description=类原生实验模块 v0.8.1（致敬 Athens）：AOSP NFC + NfcCompat(mi_nfc)+永久 sepolicy；micloud-sdk 注入 pubsub/IdProviderImpl/MiuiBuild 兼容桩；CN 账号/云服务/云盘/相册同步/钱包及 arm64 原生库；Patched SecureElement OMAPI fullaccess；micloud-sdk 兼容桩并入 org.apache.http.legacy.jar；nfc 签名
+description=类原生实验模块 v0.9.0（致敬 Athens）：AOSP NFC + NfcCompat(mi_nfc)+永久 sepolicy；CN 账号/云服务/云盘/相册同步/钱包及 arm64 原生库；Patched SecureElement OMAPI fullaccess；新增快捷刷卡 LSPosed hook：双击电源键 / 双击 Home 键 / 全面屏底部小白条双击唤起智能卡刷卡页（需勾选系统框架与系统界面作用域）

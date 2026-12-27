@@ -3,6 +3,8 @@ package io.github.wumisc.xiaomiport;
 import android.content.Context;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -53,6 +55,28 @@ public class XposedInit implements IXposedHookLoadPackage {
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
         if (lpparam == null || lpparam.packageName == null) {
+            return;
+        }
+        // v0.9.0 快捷刷卡：system_server 里挂电源双击 / Home 键双击，SystemUI 里挂底部小白条双击。
+        // 这两个系统进程不能注入 miui-compat 类加载器，直接安装轻量 hook 后返回。
+        if ("android".equals(lpparam.packageName)) {
+            log("handleLoadPackage: android process=" + lpparam.processName);
+            try {
+                hookSystemServer(lpparam);
+            } catch (Throwable t) {
+                log("hook system_server failed: " + t);
+                XposedBridge.log(t);
+            }
+            return;
+        }
+        if ("com.android.systemui".equals(lpparam.packageName)) {
+            log("handleLoadPackage: com.android.systemui process=" + lpparam.processName);
+            try {
+                hookSystemUi(lpparam);
+            } catch (Throwable t) {
+                log("hook systemui failed: " + t);
+                XposedBridge.log(t);
+            }
             return;
         }
         if (!TARGET_PACKAGES.contains(lpparam.packageName)) {
@@ -341,6 +365,232 @@ public class XposedInit implements IXposedHookLoadPackage {
 
         // 记录关键类是否可加载，方便真机日志排查
         log("TSM class check: o4=" + (versions != null) + " t5.d=" + (propUtils != null));
+    }
+
+    // ---------------------------------------------------------------------
+    // v0.9.0 快捷刷卡：双击电源键 / Home 键 / 全面屏小白条
+    // ---------------------------------------------------------------------
+
+    private static final long POWER_DOUBLE_TAP_MIN_MS = 40L;
+    private static final long POWER_DOUBLE_TAP_MAX_MS = 300L;
+
+    private long mLastPowerDownTime;
+
+    private void hookSystemServer(XC_LoadPackage.LoadPackageParam lpparam) {
+        final ClassLoader cl = lpparam.classLoader;
+
+        // 1) 三键/两键导航或实体 Home 键：LineageOS 会把双击 Home 转成配置的 Action。
+        // service.sh 把 key_home_double_tap_action 设为 MENU(1)；这里拦截
+        // PhoneWindowManager.performKeyAction(Action.MENU, KEYCODE_HOME, INVOCATION_TYPE_UNKNOWN)，
+        // 改为拉起智能卡快捷刷卡页，不再注入 MENU 键。
+        try {
+            Class<?> pwm = XposedHelpers.findClassIfExists(
+                    "com.android.server.policy.PhoneWindowManager", cl);
+            Class<?> actionCls = XposedHelpers.findClassIfExists(
+                    "org.lineageos.internal.util.DeviceKeysConstants$Action", cl);
+            Method performKeyAction = null;
+            if (pwm != null) {
+                for (Method method : pwm.getDeclaredMethods()) {
+                    if ("performKeyAction".equals(method.getName())
+                            && method.getParameterTypes().length == 3) {
+                        performKeyAction = method;
+                        break;
+                    }
+                }
+            }
+            if (performKeyAction != null && actionCls != null) {
+                XposedBridge.hookMethod(performKeyAction, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            if (param.args == null || param.args.length < 3) {
+                                return;
+                            }
+                            Object action = param.args[0];
+                            Object eventObj = param.args[1];
+                            Object invocationObj = param.args[2];
+                            if (!(eventObj instanceof KeyEvent) || !(invocationObj instanceof Integer)) {
+                                return;
+                            }
+                            KeyEvent event = (KeyEvent) eventObj;
+                            int invocationType = (Integer) invocationObj;
+                            if (action == null
+                                    || !"MENU".equals(action.toString())
+                                    || event.getKeyCode() != KeyEvent.KEYCODE_HOME
+                                    || (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0
+                                    || invocationType != 0) {
+                                return;
+                            }
+                            Context context = (Context) XposedHelpers.getObjectField(
+                                    param.thisObject, "mContext");
+                            if (QuickSwipe.launch(context, QuickSwipe.SOURCE_HOME)) {
+                                param.setResult(null);
+                                log("Home double tap handled -> quick swipe");
+                            }
+                        } catch (Throwable t) {
+                            log("Home double tap hook error: " + t);
+                        }
+                    }
+                });
+                log("hook PhoneWindowManager.performKeyAction OK");
+            } else {
+                log("skip Home key hook: pwm=" + (pwm != null)
+                        + " actionCls=" + (actionCls != null)
+                        + " performKeyAction=" + (performKeyAction != null));
+            }
+        } catch (Throwable t) {
+            log("hook Home key failed: " + t);
+        }
+
+        // 2) 电源键双击：GestureLauncherService.interceptPowerKeyDown 在单键手势处理之前
+        // 收到每次电源键按下；这里自己计时 40~300ms 两次按下，且跳过原方法（返回 true、
+        // outLaunched=true），避免系统相机/原生钱包快捷键同时触发。
+        try {
+            Class<?> gls = XposedHelpers.findClassIfExists(
+                    "com.android.server.GestureLauncherService", cl);
+            Method interceptPowerKeyDown = null;
+            if (gls != null) {
+                for (Method method : gls.getDeclaredMethods()) {
+                    if ("interceptPowerKeyDown".equals(method.getName())
+                            && method.getParameterTypes().length == 3) {
+                        interceptPowerKeyDown = method;
+                        break;
+                    }
+                }
+            }
+            if (interceptPowerKeyDown != null) {
+                XposedBridge.hookMethod(interceptPowerKeyDown, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            if (param.args == null || param.args.length < 1
+                                    || !(param.args[0] instanceof KeyEvent)) {
+                                return;
+                            }
+                            KeyEvent event = (KeyEvent) param.args[0];
+                            if (event.getKeyCode() != KeyEvent.KEYCODE_POWER
+                                    || event.getAction() != KeyEvent.ACTION_DOWN) {
+                                return;
+                            }
+                            if (event.getRepeatCount() > 0
+                                    || (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0) {
+                                mLastPowerDownTime = 0L;
+                                return;
+                            }
+                            long eventTime = event.getEventTime();
+                            if (eventTime <= 0L) {
+                                return;
+                            }
+                            long interval = mLastPowerDownTime > 0L
+                                    ? eventTime - mLastPowerDownTime : -1L;
+                            if (interval >= POWER_DOUBLE_TAP_MIN_MS
+                                    && interval <= POWER_DOUBLE_TAP_MAX_MS) {
+                                mLastPowerDownTime = 0L;
+                                resetGestureLauncherTaps(param.thisObject);
+                                Context context = null;
+                                try {
+                                    context = (Context) XposedHelpers.getObjectField(
+                                            param.thisObject, "mContext");
+                                } catch (Throwable ignored) {
+                                }
+                                if (QuickSwipe.launch(context, QuickSwipe.SOURCE_POWER)) {
+                                    if (param.args.length >= 3 && param.args[2] != null) {
+                                        try {
+                                            XposedHelpers.setObjectField(
+                                                    param.args[2], "value", Boolean.TRUE);
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                    param.setResult(Boolean.TRUE);
+                                    log("Power double tap handled -> quick swipe (interval="
+                                            + interval + "ms)");
+                                }
+                            } else {
+                                mLastPowerDownTime = eventTime;
+                            }
+                        } catch (Throwable t) {
+                            log("Power double tap hook error: " + t);
+                        }
+                    }
+                });
+                log("hook GestureLauncherService.interceptPowerKeyDown OK");
+            } else {
+                log("skip Power key hook: GestureLauncherService=" + (gls != null)
+                        + " interceptPowerKeyDown=" + (interceptPowerKeyDown != null));
+            }
+        } catch (Throwable t) {
+            log("hook Power key failed: " + t);
+        }
+    }
+
+    private static void resetGestureLauncherTaps(Object service) {
+        if (service == null) {
+            return;
+        }
+        try {
+            XposedHelpers.setObjectField(service, "mLastPowerDown", 0L);
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedHelpers.setObjectField(service, "mFirstPowerDown", 0L);
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedHelpers.setObjectField(service, "mPowerButtonConsecutiveTaps", 0);
+        } catch (Throwable ignored) {
+        }
+        try {
+            XposedHelpers.setObjectField(service, "mPowerButtonSlowConsecutiveTaps", 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void hookSystemUi(XC_LoadPackage.LoadPackageParam lpparam) {
+        final ClassLoader cl = lpparam.classLoader;
+        final BottomDoubleTapObserver observer = new BottomDoubleTapObserver();
+        try {
+            Class<?> receiver = XposedHelpers.findClassIfExists(
+                    "android.view.InputEventReceiver", cl);
+            if (receiver == null) {
+                try {
+                    receiver = Class.forName("android.view.InputEventReceiver");
+                } catch (Throwable ignored) {
+                }
+            }
+            Method dispatchInputEvent = null;
+            if (receiver != null) {
+                for (Method method : receiver.getDeclaredMethods()) {
+                    if ("dispatchInputEvent".equals(method.getName())
+                            && method.getParameterTypes().length == 2) {
+                        dispatchInputEvent = method;
+                        break;
+                    }
+                }
+            }
+            if (dispatchInputEvent != null) {
+                XposedBridge.hookMethod(dispatchInputEvent, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            if (param.args == null || param.args.length < 2
+                                    || !(param.args[1] instanceof MotionEvent)) {
+                                return;
+                            }
+                            observer.observe((MotionEvent) param.args[1]);
+                        } catch (Throwable t) {
+                            log("SystemUI touch hook error: " + t);
+                        }
+                    }
+                });
+                log("hook InputEventReceiver.dispatchInputEvent OK");
+            } else {
+                log("skip SystemUI touch hook: receiver=" + (receiver != null)
+                        + " dispatchInputEvent=" + (dispatchInputEvent != null));
+            }
+        } catch (Throwable t) {
+            log("hook SystemUI failed: " + t);
+            XposedBridge.log(t);
+        }
     }
 
     private static String getDeviceModel() {

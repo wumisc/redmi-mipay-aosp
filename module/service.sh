@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ==========================================================
-# Redmi MiPay on AOSP v0.8.1 CN + Athens AOSP-NFC · late_start service
+# Redmi MiPay on AOSP v0.9.0 CN + Athens AOSP-NFC + 快捷刷卡 · late_start service
 # - 安装权限 APK / LSPosed 兼容模块 APK（首次）
 # - 对国内版账号、云服务、相册、云盘、智能卡、钱包做权限补齐
 # 全部幂等，失败不阻断开机
@@ -65,6 +65,20 @@ while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ "$i" -lt 45 ];
 done
 log "boot_completed=$(getprop sys.boot_completed 2>/dev/null) waited=$i"
 
+# 0) 快捷刷卡（v0.9.0）：双击电源键 / 双击 Home 键 / 双击小白条
+# - key_home_double_tap_action=1(MENU)：让 LineageOS 延迟 Home 单击以识别双击，
+#   LSPosed system_server hook 会把双击 Home 的 MENU Action 改成拉起智能卡刷卡页。
+# - 关闭系统自带的相机双击电源键与原生 wallet 双击电源键，避免和 LSPosed hook 抢占。
+# - power_button_double_press=3（LAUNCH_TARGET_ACTIVITY，系统未配置目标 Activity，双击本身不动作）：
+#   让 PhoneWindowManager 把电源键单击延后 multipress timeout(~300ms) 再休眠，
+#   否则默认 double=0 时第一次按下抬起就立即灭屏，两次按下无法被 hook 连续捕获。
+# 这些设置持久化在 SettingsProvider，重启后仍有效。
+settings put system key_home_double_tap_action 1 >/dev/null 2>&1
+settings put secure camera_double_tap_power_gesture_disabled 1 >/dev/null 2>&1
+settings put secure double_tap_power_button_gesture_enabled 0 >/dev/null 2>&1
+settings put global power_button_double_press 3 >/dev/null 2>&1
+log "quick swipe settings: home_double_tap=$(settings get system key_home_double_tap_action 2>/dev/null) camera_disabled=$(settings get secure camera_double_tap_power_gesture_disabled 2>/dev/null) wallet_enabled=$(settings get secure double_tap_power_button_gesture_enabled 2>/dev/null) power_double=$(settings get global power_button_double_press 2>/dev/null)"
+
 # 给 PackageManager / dexopt 留出稳定窗口，避免开机瞬间 binder transaction 失败
 sleep 45
 
@@ -93,13 +107,13 @@ fi
 # 2) LSPosed 兼容模块 APK：首次自动安装；之后用户在 LSPosed 管理器启用并勾选作用域
 if [ -f "$LSPOSED_APK" ]; then
     cur_ver=$(dumpsys package "$LSPOSED_PKG" 2>/dev/null | grep -m1 'versionName=' | sed 's/.*versionName=//')
-    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "0.7" ]; then
+    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "0.8" ]; then
         log "LSPosed module already installed: $LSPOSED_PKG version=$cur_ver"
     else
         cp "$LSPOSED_APK" /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         chmod 644 /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         if install_retry /data/local/tmp/xiaomi-port-lsposed.apk; then
-            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 0.7, reboot and enable in LSPosed manager"
+            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 0.8, reboot and enable in LSPosed manager"
         else
             log "WARN LSPosed module auto-install failed; install $LSPOSED_APK manually"
         fi

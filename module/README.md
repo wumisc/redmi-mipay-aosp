@@ -1,8 +1,18 @@
-# Redmi MiPay on AOSP · v0.8.1「Athens 致敬版」
+# Redmi MiPay on AOSP · v0.9.0「Athens 致敬版 + 快捷刷卡」
 
 面向 **xaga / Redmi Note 11T Pro+（22041216C）**、Project Infinity-X 4.3（Android 17 / LineageOS 24 基线）、KernelSU。
 基于国行 HyperOS 4 资产：小米账号、小米云服务、小米云盘、小米相册、小米钱包、小米智能卡（交通卡/门禁卡）。
-v0.8.1 已在真机验证（见仓库根目录 `README.md`）。
+v0.8.1 全栈基线已在真机验证；v0.9.0 新增的快捷刷卡 hook 在云主机完成构建/静态校验/JVM 单测，**尚未真机验证**（见仓库根目录 `README.md`）。
+
+## v0.9.0 新增：快捷刷卡（双击电源键 / 双击 Home 键 / 双击全面屏小白条）
+
+- **LSPosed 作用域新增 `android`（系统框架）与 `com.android.systemui`（系统界面）**，共 9 个作用域。
+- `system_server`（`android` 作用域）：
+  - `GestureLauncherService.interceptPowerKeyDown()`：监听电源键按下，40~300ms 内两次按下 → 以 `event_source=double_click_power` 启动 `com.miui.tsmclient/.ui.quick.DoubleClickActivity`，并跳过原方法（`outLaunched=true`），不触发系统相机/原生钱包双击。
+  - `PhoneWindowManager.performKeyAction(Action.MENU, KEYCODE_HOME, 0)`：三键/两键导航或实体 Home 键双击 → 以 `event_source=com_miui_home` 启动 `DoubleClickActivity`；`service.sh` 把 `key_home_double_tap_action` 设为 `1`（MENU，LineageOS 据此延迟单击以识别双击，hook 会吞掉 MENU 键）。
+- `com.android.systemui`：hook `InputEventReceiver.dispatchInputEvent()`，在全面屏手势导航（`navigation_mode=2`）下识别底部小白条区域（`navigation_bar_gesture_height`）内的双击 → 以 `event_source=com_miui_home` 启动 `DoubleClickActivity`（`DoubleTapTracker` 状态机，带输入去重、滑动/超时过滤）。
+- `service.sh` 开机持久化设置：`key_home_double_tap_action=1`、关闭系统相机双击电源键（`camera_double_tap_power_gesture_disabled=1`）与原生 wallet 双击（`double_tap_power_button_gesture_enabled=0`），避免抢占；并设置 `global power_button_double_press=3`（无目标 Activity，双击本身不动作），使 PhoneWindowManager 将电源键单击延后 multipress timeout(~300ms)，避免第一次按下就立即灭屏。
+- 已知取舍：三键导航下 Home 单击会因识别双击而延迟约 300ms；电源键单击同样会延迟约 300ms 再休眠；全面屏手势下 Android 小白条本身不是可点击控件，双击 hook 位于 InputMonitor 层，不会阻断原触摸流向应用。
 
 ## v0.8.1 要点
 
@@ -16,9 +26,9 @@ v0.8.1 已在真机验证（见仓库根目录 `README.md`）。
 ## 模块内布局（二进制仅存在于构建产物，不入 Git）
 
 ```
-files/XiaomiPortLsposed.apk                          LSPosed 兼容模块 APK（首次开机自动安装）
+files/XiaomiPortLsposed.apk                          LSPosed 兼容模块 APK（0.8；首次开机自动安装/升级）
 files/MuyuMiCloudPerms.apk                           权限声明 APK
-system/framework/miui-compat-fix.jar                 兼容桩 dex
+system/framework/miui-compat-fix.jar                 兼容桩 dex（与 LSPosed APK 同一份 dex）
 system/framework/org.apache.http.legacy.jar          原 AOSP jar + 兼容桩 classes2.dex
 system/framework/com.android.nfc_extras.jar / com.tms.nfc.jar / com.tms.cosdl.jar
 system/app/SecureElement/SecureElement.apk            OMAPI fullaccess 补丁版（platform key 签名）
@@ -36,9 +46,13 @@ post-fs-data.sh / service.sh / customize.sh / module.prop / system.prop / sepoli
 ## 刷入 / 升级（KernelSU）
 
 1. KernelSU 管理器刷入模块 zip → 重启。
-2. 首次开机等待 `service.sh` 自动安装 LSPosed 兼容模块并授权（约 1 分钟）。
-3. 打开 LSPosed 管理器 → 启用「小米服务栈兼容模块」→ 勾选 7 个作用域：
-   `com.xiaomi.account`、`com.miui.cloudservice`、`com.miui.tsmclient`、`com.mipay.wallet`、`com.miui.nextpay`、`com.miui.gallery`、`com.miui.newmidrive`。
+2. 首次开机等待 `service.sh` 自动安装/升级 LSPosed 兼容模块（0.8）并授权（约 1 分钟）。
+3. 打开 LSPosed 管理器 → 启用「小米服务栈兼容模块」→ 勾选 **9 个作用域**：
+   `com.xiaomi.account`、`com.miui.cloudservice`、`com.miui.tsmclient`、`com.mipay.wallet`、`com.miui.nextpay`、`com.miui.gallery`、`com.miui.newmidrive`、**`com.android.systemui`**、**`android`（系统框架）**。
    **不要勾选 `com.android.nfc`**。
-4. 重启后查看 `/data/adb/redmi-mipay-aosp-v04.log`：确认 `tmpfs overlay ok: /system/app/SecureElement`、`grants done:` 全部出现、`mi_nfc binder registered=1`。
-5. 确认小米账号已登录，再打开小米钱包 / 智能卡 / 云服务 / 云盘 / 相册。
+4. 勾选新增的两个系统作用域后**重启一次**（LSPosed 对 system_server/SystemUI 生效需要重启）。
+5. 查看 `/data/adb/redmi-mipay-aosp-v04.log`：确认 `tmpfs overlay ok: /system/app/SecureElement`、`grants done:` 全部出现、`mi_nfc binder registered=1`、`quick swipe settings: home_double_tap=1 camera_disabled=1 wallet_enabled=0`。
+6. 快捷刷卡验收：
+   - 亮屏/锁屏下快速双击电源键 → 出现小米智能卡刷卡页（日志 `XiaomiPort: Power double tap handled -> quick swipe`）。
+   - 三键导航双击 Home 键，或全面屏手势双击底部小白条 → 出现刷卡页（日志 `Home double tap handled` / `SystemUI bottom gesture-bar double tap`）。
+7. 确认小米账号已登录，再打开小米钱包 / 智能卡 / 云服务 / 云盘 / 相册。

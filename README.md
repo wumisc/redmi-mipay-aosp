@@ -4,9 +4,18 @@
 
 > 本仓库**只保存源码、脚本与文档**，不包含任何第三方 APK/JAR/SO 或打包后的模块 zip（完整包见下方“模块包下载”）。
 
-## 当前版本：v0.8.1（Athens 致敬版）
+## 当前版本：v0.9.0（Athens 致敬版 + 快捷刷卡）
 
-`module/module.prop`：`version=v0.8.1-athens-aosp-nfc-los24`，`versionCode=16`
+`module/module.prop`：`version=v0.9.0-athens-aosp-nfc-los24`，`versionCode=17`
+
+### v0.9.0 新增：快捷刷卡（双击电源键 / 双击 Home 键 / 双击小白条）
+
+- **LSPosed 作用域新增 `android`（系统框架）与 `com.android.systemui`（系统界面）**，共 9 个作用域；更新模块后需在 LSPosed 管理器勾选这两个新作用域并重启一次。
+- **双击电源键**（`system_server`）：hook `GestureLauncherService.interceptPowerKeyDown()`，40~300ms 内两次电源键按下 → 携带 `event_source=double_click_power` 启动 `com.miui.tsmclient/.ui.quick.DoubleClickActivity`；跳过原方法并置 `outLaunched=true`，不与系统相机/原生钱包快捷键冲突。
+- **双击 Home 键**（`system_server`）：`service.sh` 把 LineageOS `key_home_double_tap_action` 设为 `1`（MENU）；hook `PhoneWindowManager.performKeyAction(Action.MENU, KEYCODE_HOME, 0)` 拦截三键/两键导航与实体 Home 键双击，改为 `event_source=com_miui_home` 启动 `DoubleClickActivity`。
+- **双击全面屏小白条**（`com.android.systemui`）：hook `InputEventReceiver.dispatchInputEvent()`，在手势导航（`navigation_mode=2`）下识别底部 `navigation_bar_gesture_height` 区域内的双击（`DoubleTapTracker` 状态机：去重、超时/滑动过滤），以 `event_source=com_miui_home` 启动 `DoubleClickActivity`。
+- **持久化设置**：`service.sh` 每次开机写入 `key_home_double_tap_action=1`、`camera_double_tap_power_gesture_disabled=1`、`double_tap_power_button_gesture_enabled=0`、`global power_button_double_press=3`（让电源键单击延后 ~300ms 再休眠，否则第一下就灭屏），并记录到 `/data/adb/redmi-mipay-aosp-v04.log`。
+- **验证状态**：云主机完成全量构建、`tools/verify-module.py` 静态检查（`[OK]`）与 `tools/test-quick-swipe.sh` JVM 单测（15 项通过）；**尚未真机验证**按键/触摸实际效果。三键导航下 Home 单击与电源键单击会因等待双击而延迟约 300ms。
 
 ### v0.8.1 已做的主要修复（均已真机验证）
 
@@ -39,7 +48,10 @@
 
 ## 模块包下载（不上传 GitHub）
 
-- v0.8.1 完整包（约 306 MB，SHA-256 `b44089a3a598eb7a2ca250be0f7884e44c980343f4980cb0cd92963080ae0067`）：
+- **v0.9.0 完整包（约 306 MB，320,835,885 bytes，SHA-256 `611f26f9bb8be478024d310c4dbc499657fbc37279c65d49518942c9f0416b80`）**：
+  https://aka.doubaocdn.com/s/MBYq2uHjwN
+  - 新增双击电源键 / 双击 Home 键 / 双击小白条快捷刷卡；**尚未真机验证**，刷入后需在 LSPosed 中为 `android` 与 `com.android.systemui` 勾选作用域并重启。
+- v0.8.1 稳定回退包（约 306 MB，SHA-256 `b44089a3a598eb7a2ca250be0f7884e44c980343f4980cb0cd92963080ae0067`，已真机验证）：
   https://aka.doubaocdn.com/s/LHU29JmArj
 - 中国移动云盘 `GitHub项目/redmi-mipay-aosp/` 同步待下次登录后补齐。
 
@@ -60,7 +72,8 @@
 | `tools/patch-tsm-athens.py` | 国行 MITSMClient 26.12 补丁（knownCerts / TSMFeatureProvider / versionCode） |
 | `tools/patch-secure-element.py` | SecureElement `AccessControlEnforcer` smali 补丁（OMAPI fullaccess） |
 | `tools/patch-account-aosp.py` | 账号 APK 兼容补丁 |
-| `tools/verify-module.py` | 模块静态自检（v0.8.1 / versionCode 16） |
+| `tools/verify-module.py` | 模块静态自检（v0.9.0 / versionCode 17，含快捷刷卡 dex 标记） |
+| `tools/test-quick-swipe.sh` | 快捷刷卡双击状态机 JVM 单元测试（15 项，无需设备） |
 | `tools/build-module.sh` | 打包 `module/` 为 `dist/redmi-mipay-aosp-poc-<version>.zip` |
 | `tools/collect-*.sh`、`tools/extract-stock-pay.sh`、`tools/fetch_payload_range.py`、`tools/analyze-components.py` | 取包/采集/分析脚本 |
 | `tools/prepare-los-v05.py`、`v04`、`v03`、`stage-module-v2.py` | 历史版本构建脚本 |
@@ -72,6 +85,7 @@
 ```bash
 python3 tools/prepare-los-v06.py
 python3 tools/verify-module.py     # 应输出 [OK]
+bash tools/test-quick-swipe.sh     # 快捷刷卡双击状态机单测（可选）
 bash tools/build-module.sh
 ```
 

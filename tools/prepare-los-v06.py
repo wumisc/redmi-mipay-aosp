@@ -548,7 +548,7 @@ def build_lsposed() -> Path:
          "-A", str(LSPOSED_SRC / "assets"),
          "--java", str(BUILD / "gen"),
          "--min-sdk-version", "28", "--target-sdk-version", "36",
-         "--version-code", "7", "--version-name", "0.7",
+         "--version-code", "8", "--version-name", "0.8",
          str(BUILD / "res.zip")], stdout=subprocess.DEVNULL)
 
     # 5) 打 classes.dex 进 APK
@@ -655,7 +655,7 @@ def main() -> int:
     merge_micloud_sdk(compat_dex)
     merge_http_legacy_jar(compat_dex)
     extract_system_native_libs()
-    print("[OK] v0.7 CN + Athens AOSP NFC + compat shared dex + native libs ready")
+    print("[OK] v0.9.0 CN + Athens AOSP NFC + compat shared dex + quick-swipe hooks ready")
     return 0
 
 
