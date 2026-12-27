@@ -269,3 +269,22 @@
 3. 现有 `module/system.prop` 已全局伪装 HyperOS 属性，但 `miui-compat-fix.jar` 仅注入 9 个 LSPosed 作用域，非作用域 App 看到 MIUI 属性但无类，存在被引到 MIUI 分支后崩溃的风险；需收拢成按包名 profile 或至少做服务一致性。
 4. 安全/支付/风控（Play Integrity、银行、微信/支付宝指纹支付）不承诺绕过；只补标准系统服务/SELinux 等可合法修复项，不能的明确降级。
 5. 下一批优先：①内网 captive portal/NTP 修复；②兼容 profile 重构；③`xiaomi-aosp-enhance` 电话/短信规则引擎 MVP；④日历农历/节假日兜底；⑤MiPush 系统推送框架 + 通用 OAID Provider 评估。
+---
+
+## 10. v1.0.0 落地记录（2026-12-27）
+
+**已完成（源码 + 构建 + JVM 单测，尚未真机验证）**：
+- **按应用 HyperOS 兼容 profile**：新增 `HyperOsCompatProfile`，以 LSPosed 作用域作为按应用开关：
+  - 小米服务全栈 7 包 → `full-stack`（完整支持库 + 原 TSM/账号 hook）；
+  - 其他被用户勾选进作用域的普通 App → `shim-only`（仅前插 `miui-compat-fix` 的 `miui.os.Build` / `MiuiSettings` / `MiuiBuild` 等兼容桩，不注入小米完整支持库、不执行专有 hook）；
+  - `android` / `com.android.systemui` → 仅快捷刷卡系统 hook；`com.android.nfc` → 跳过。
+- **国内网络/时间默认配置**：`service.sh` 开机写入 `captive_portal_http_url` / `captive_portal_https_url` = `connectivitycheck.platform.hicloud.com/generate_204`、fallback `wifi.vivo.com.cn/generate_204`、`ntp_server=ntp.aliyun.com`，并记录到日志。
+- **版本**：模块 `v1.0.0-hyperos-compat`（versionCode 18），LSPosed APK 1.0（versionCode 9），完整包已打包并生成 SHA-256。
+- **验证**：`tools/verify-module.py` `[OK]`；`tools/test-hyperos-profile.sh` 34 项通过；`tools/test-quick-swipe.sh` 15 项通过。
+- **使用方式**：给某国产 App 开 HyperOS 兼容 profile，只需在 LSPosed 管理器把该 App 加入本模块作用域并重启；无需改模块代码。
+
+**下一步待办（按第 9 节优先级）**：
+1. 真机验证 v1.0.0：LSPosed 模块是否自动升级到 1.0；选中一个普通 App 加入作用域后，日志是否出现 `profile=shim-only`，并确认该 App 不崩溃；检查日志 `network settings: ...` 与 Wi-Fi 是否不再误报“网络受限”。
+2. 起 `xiaomi-aosp-enhance` 骨架：电话规则引擎 + `CallScreeningService` + 默认短信过滤 MVP + JVM 单测。
+3. 日历农历/节假日兜底（CN 小米日历依赖评估 / AOSP 日历补丁）。
+4. MiPush 系统推送框架与通用 OAID Provider 方案评估。

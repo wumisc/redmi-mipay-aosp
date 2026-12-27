@@ -4,9 +4,21 @@
 
 > 本仓库**只保存源码、脚本与文档**，不包含任何第三方 APK/JAR/SO 或打包后的模块 zip（完整包见下方“模块包下载”）。
 
-## 当前版本：v0.9.0（Athens 致敬版 + 快捷刷卡）
+## 当前版本：v1.0.0（HyperOS 按应用兼容 profile + 国内网络/时间配置）
 
-`module/module.prop`：`version=v0.9.0-athens-aosp-nfc-los24`，`versionCode=17`
+`module/module.prop`：`version=v1.0.0-hyperos-compat`，`versionCode=18`
+
+### v1.0.0 新增：HyperOS 兼容 profile + 国内网络/时间默认配置
+
+- **HyperOS 按应用兼容 profile（直接复用 LSPosed 作用域作为开关）**：
+  - 小米服务全栈 7 个包（`com.xiaomi.account`、`com.miui.cloudservice`、`com.miui.tsmclient`、`com.mipay.wallet`、`com.miui.nextpay`、`com.miui.gallery`、`com.miui.newmidrive`）继续注入 `miui-framework` / `micloud-sdk` / NFC 支持库并执行原有 TSM/账号 hook。
+  - 其他被加入本模块 LSPosed 作用域的 App 自动进入 `shim-only` profile：只把 `miui-compat-fix` 的兼容桩前插到目标 ClassLoader（`miui.os.Build`、`android.provider.MiuiSettings`、`com.xiaomi.account.utils.MiuiBuild` 等），不注入小米完整支持库，也不执行智能卡/账号 hook；解决“全局 HyperOS 属性可见但 App 缺 MIUI 类”导致的兼容问题。
+  - `android` / `com.android.systemui` 只执行快捷刷卡系统 hook；`com.android.nfc` 明确跳过。
+  - **给某个国产 App 开 HyperOS 兼容 profile**：在 LSPosed 管理器把该 App 也加入本模块作用域并重启即可（只对显式勾选的作用域生效，不向未勾选 App 全局注入）。
+- **国内网络/时间默认配置**：`service.sh` 开机持久化写入 `captive_portal_http_url` / `captive_portal_https_url` 为 `connectivitycheck.platform.hicloud.com/generate_204`，fallback 增加 `wifi.vivo.com.cn/generate_204`，并设置 `ntp_server=ntp.aliyun.com`，减少类原生 Wi-Fi 误报“网络受限”和 NTP 同步慢。
+- **验证状态**：`tools/verify-module.py` 输出 `[OK]`；JVM 单测 `DoubleTapTrackerTest` 15 项 + `HyperOsCompatProfileTest` 34 项通过；**尚未真机验证**。
+
+### v0.9.0 新增：快捷刷卡（双击电源键 / 双击 Home 键 / 双击小白条）
 
 ### v0.9.0 新增：快捷刷卡（双击电源键 / 双击 Home 键 / 双击小白条）
 
@@ -48,9 +60,12 @@
 
 ## 模块包下载（不上传 GitHub）
 
-- **v0.9.0 完整包（约 306 MB，320,835,885 bytes，SHA-256 `611f26f9bb8be478024d310c4dbc499657fbc37279c65d49518942c9f0416b80`）**：
+- **v1.0.0 完整包（约 306 MB，320,838,362 bytes，SHA-256 `8239cc0e37265c5bf517f08cda68bd7362965e936b3145943880f4b604b1628c`）**：
+  https://aka.doubaocdn.com/s/e0orSxepF6
+  - 新增 HyperOS 按应用兼容 profile（普通作用域 App 仅注入 MIUI 兼容桩）与国内 captive portal / NTP 默认配置；**尚未真机验证**。刷入后等待 `service.sh` 自动升级 LSPosed 模块到 1.0，再在 LSPosed 中勾选全栈 9 个作用域并重启。
+- v0.9.0 回退包（约 306 MB，320,835,885 bytes，SHA-256 `611f26f9bb8be478024d310c4dbc499657fbc37279c65d49518942c9f0416b80`）：
   https://aka.doubaocdn.com/s/MBYq2uHjwN
-  - 新增双击电源键 / 双击 Home 键 / 双击小白条快捷刷卡；**尚未真机验证**，刷入后需在 LSPosed 中为 `android` 与 `com.android.systemui` 勾选作用域并重启。
+  - 双击电源键 / Home 键 / 小白条快捷刷卡；尚未真机验证。
 - v0.8.1 稳定回退包（约 306 MB，SHA-256 `b44089a3a598eb7a2ca250be0f7884e44c980343f4980cb0cd92963080ae0067`，已真机验证）：
   https://aka.doubaocdn.com/s/LHU29JmArj
 - 中国移动云盘 `GitHub项目/redmi-mipay-aosp/` 同步待下次登录后补齐。
@@ -61,19 +76,21 @@
 |---|---|
 | `README.md` | 本文件，当前状态与使用说明 |
 | `NEXT_STAGE_PLAN.md` | 下一阶段计划（M1 智能卡收尾、M2 云/相册闭环、M3 设备互联、M4 MiPush） |
+| `LOCALIZATION_PAIN_POINTS.md` | 类原中国行本土化痛点调研与逐项适配优先级（39 条参考资料） |
 | `PHASE8_V06_ATHENS_AOSP_NFC.md` | v0.6 阶段说明与风险（历史） |
 | `PHASE7_V05_CN_FULLSTACK.md`、`PHASE6_V04_FULLSTACK.md`、`PHASE5_LOS_FLASH_TEST.md`、`PHASE4_LOS_REPORT.md`、`PHASE3_REPORT.md`、`PHASE1_REPORT.md` | 各阶段报告（历史） |
 | `PLAN.md`、`RESEARCH.md`、`ANALYSIS.md`、`THIRD_PARTY_NOTICES.md`、`V04_STATIC_CHECK.md` | 计划、调研、静态分析、署名与检查记录 |
 | `module/` | 模块源码：`module.prop`、`post-fs-data.sh`、`service.sh`、`customize.sh`、`system.prop`、`sepolicy.rule`、`README.md` 以及权限/同步/selinux 配置（APK/JAR 等二进制不入库） |
 | `compat/nfc-compat/` | NfcCompat 源码（`io.github.wumisc.minfc`，注册 `mi_nfc`） |
 | `compat/cta-proxy/` | CTA 声明代理源码 |
-| `lsposed-src/` | LSPosed 兼容模块 `io.github.wumisc.xiaomiport` 源码与兼容桩 |
+| `lsposed-src/` | LSPosed 兼容模块 `io.github.wumisc.xiaomiport` 源码与兼容桩；`HyperOsCompatProfile` 按应用选择 full-stack / shim-only |
 | `tools/prepare-los-v06.py` | 幂等构建脚本：AOSP NFC + NfcCompat + TSM 补丁 + SecureElement 补丁 + http-legacy 合并 + CN 全栈资产装配 |
 | `tools/patch-tsm-athens.py` | 国行 MITSMClient 26.12 补丁（knownCerts / TSMFeatureProvider / versionCode） |
 | `tools/patch-secure-element.py` | SecureElement `AccessControlEnforcer` smali 补丁（OMAPI fullaccess） |
 | `tools/patch-account-aosp.py` | 账号 APK 兼容补丁 |
 | `tools/verify-module.py` | 模块静态自检（v0.9.0 / versionCode 17，含快捷刷卡 dex 标记） |
 | `tools/test-quick-swipe.sh` | 快捷刷卡双击状态机 JVM 单元测试（15 项，无需设备） |
+| `tools/test-hyperos-profile.sh` | HyperOS 按应用兼容 profile 判定 JVM 单测（34 项，无需设备） |
 | `tools/build-module.sh` | 打包 `module/` 为 `dist/redmi-mipay-aosp-poc-<version>.zip` |
 | `tools/collect-*.sh`、`tools/extract-stock-pay.sh`、`tools/fetch_payload_range.py`、`tools/analyze-components.py` | 取包/采集/分析脚本 |
 | `tools/prepare-los-v05.py`、`v04`、`v03`、`stage-module-v2.py` | 历史版本构建脚本 |
@@ -86,6 +103,7 @@
 python3 tools/prepare-los-v06.py
 python3 tools/verify-module.py     # 应输出 [OK]
 bash tools/test-quick-swipe.sh     # 快捷刷卡双击状态机单测（可选）
+bash tools/test-hyperos-profile.sh # HyperOS 兼容 profile 判定单测（可选）
 bash tools/build-module.sh
 ```
 

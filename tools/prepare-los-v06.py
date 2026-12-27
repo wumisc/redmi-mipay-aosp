@@ -548,7 +548,7 @@ def build_lsposed() -> Path:
          "-A", str(LSPOSED_SRC / "assets"),
          "--java", str(BUILD / "gen"),
          "--min-sdk-version", "28", "--target-sdk-version", "36",
-         "--version-code", "8", "--version-name", "0.8",
+         "--version-code", "9", "--version-name", "1.0",
          str(BUILD / "res.zip")], stdout=subprocess.DEVNULL)
 
     # 5) 打 classes.dex 进 APK

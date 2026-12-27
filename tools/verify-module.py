@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""模块自检（v0.9.0：AOSP NFC + mi_nfc + CN 全栈 + 快捷刷卡）：
+"""模块自检（v1.0.0：AOSP NFC + mi_nfc + CN 全栈 + 快捷刷卡 + HyperOS 兼容 profile）：
 - 确认旧 NQNfcNci / APEX 替换 / 隐藏 NfcNci 的残留已清除，AOSP NFC 路线无 .replace
 - NfcCompat(io.github.wumisc.minfc) 已编译、nfc 签名、sharedUserId=android.uid.nfc、含 mi_nfc
 - CN MITSMClient 已含 knownCerts(3 权限) + athensIsWalletFeatureCaller 特征提供者补丁并用 nfc 重签
 - com.nxp.nfc.nq 库映射到现代 com.nxp.nfc.jar；com.xiaomi.nfc.jar 仍是 3 dex 合并包
-- LSPosed 0.8 模块 APK 与 miui-compat-fix.jar 同步
+- LSPosed 1.0 模块 APK 与 miui-compat-fix.jar 同步；含 shim-only/full-stack profile 与国内网络配置
 """
 from __future__ import annotations
 
@@ -274,7 +274,7 @@ def main() -> int:
                 ok = False
         dump = subprocess.run([str(AAPT2), "dump", "xmltree", "--file", "AndroidManifest.xml", str(lsp)],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
-        for needle in ("xposedmodule", "xposeddescription", "xposedminversion", "xposedscope", "io.github.wumisc.xiaomiport", 'versionName(0x0101021c)="0.8"'):
+        for needle in ("xposedmodule", "xposeddescription", "xposedminversion", "xposedscope", "io.github.wumisc.xiaomiport", 'versionName(0x0101021c)="1.0"'):
             if needle not in dump:
                 print(f"[FAIL] LSPosed 模块 Manifest 缺少 {needle}")
                 ok = False
@@ -284,15 +284,20 @@ def main() -> int:
                 print("[FAIL] LSPosed 0.7 未注入现代 com.nxp.nfc.jar")
                 ok = False
             if b"com.nxp.nfc.nq.jar" in dex:
-                print("[FAIL] LSPosed 0.8 仍残留旧 com.nxp.nfc.nq.jar 路径")
+                print("[FAIL] LSPosed 1.0 仍残留旧 com.nxp.nfc.nq.jar 路径")
                 ok = False
             for quick_needle in (b"com.miui.tsmclient.ui.quick.DoubleClickActivity",
                                  b"GestureLauncherService", b"dispatchInputEvent",
                                  b"double_click_power", b"com_miui_home"):
                 if quick_needle not in dex:
-                    print(f"[FAIL] LSPosed 0.8 缺少快捷刷卡 hook 标记: {quick_needle!r}")
+                    print(f"[FAIL] LSPosed 1.0 缺少快捷刷卡 hook 标记: {quick_needle!r}")
                     ok = False
-        print("[info] LSPosed 0.8 module manifest/dex entries OK")
+            for profile_needle in (b"HyperOsCompatProfile", b"shim-only", b"full-stack",
+                                   b"injectCompatClassLoader"):
+                if profile_needle not in dex:
+                    print(f"[FAIL] LSPosed 1.0 缺少兼容 profile 标记: {profile_needle!r}")
+                    ok = False
+        print("[info] LSPosed 1.0 module manifest/dex entries OK")
 
     # 兼容 jar 必须与模块 APK 同步（同一份 dex）
     compat = MOD / "system/framework/miui-compat-fix.jar"
@@ -347,11 +352,21 @@ def main() -> int:
             print(f"[FAIL] {sh} 缺少可执行权限")
             ok = False
 
+    service_text = (MOD / "service.sh").read_text(encoding="utf-8") if (MOD / "service.sh").exists() else ""
+    for marker in ("captive_portal_http_url", "connectivitycheck.platform.hicloud.com/generate_204",
+                   "ntp_server", "ntp.aliyun.com"):
+        if marker not in service_text:
+            print(f"[FAIL] service.sh 缺少国内网络/时间配置标记: {marker!r}")
+            ok = False
+    if "HyperOS 兼容 profile" not in service_text:
+        print("[FAIL] service.sh 未更新 HyperOS 兼容 profile 版本说明")
+        ok = False
+
     mp = MOD / "module.prop"
     if mp.exists():
         text = mp.read_text(encoding="utf-8")
-        if "v0.9.0-athens-aosp-nfc-los24" not in text or "versionCode=17" not in text:
-            print("[FAIL] module.prop 不是 v0.9.0 / versionCode=17")
+        if "v1.0.0-hyperos-compat" not in text or "versionCode=18" not in text:
+            print("[FAIL] module.prop 不是 v1.0.0-hyperos-compat / versionCode=18")
             ok = False
 
     print("[OK]" if ok else "[FAILED]")

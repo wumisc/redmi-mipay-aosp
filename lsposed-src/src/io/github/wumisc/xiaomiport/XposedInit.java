@@ -9,10 +9,7 @@ import android.view.MotionEvent;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import dalvik.system.PathClassLoader;
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -42,48 +39,49 @@ public class XposedInit implements IXposedHookLoadPackage {
     private static final String ROM_VERSION = "OS4.0.11.0.XHPCNXM";
     private static final String DEFAULT_DEVICE_MODEL = "xaga";
 
-    private static final Set<String> TARGET_PACKAGES = new HashSet<>(Arrays.asList(
-            "com.xiaomi.account",
-            "com.miui.cloudservice",
-            "com.miui.tsmclient",
-            "com.mipay.wallet",
-            "com.miui.nextpay",
-            "com.miui.gallery",
-            "com.miui.newmidrive"
-    ));
-
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
         if (lpparam == null || lpparam.packageName == null) {
             return;
         }
-        // v0.9.0 快捷刷卡：system_server 里挂电源双击 / Home 键双击，SystemUI 里挂底部小白条双击。
-        // 这两个系统进程不能注入 miui-compat 类加载器，直接安装轻量 hook 后返回。
-        if ("android".equals(lpparam.packageName)) {
-            log("handleLoadPackage: android process=" + lpparam.processName);
+        String profile = HyperOsCompatProfile.classify(lpparam.packageName);
+        if (HyperOsCompatProfile.SKIP.equals(profile)) {
+            return;
+        }
+        if (HyperOsCompatProfile.SYSTEM_HOOK.equals(profile)) {
+            if ("android".equals(lpparam.packageName)) {
+                log("handleLoadPackage: android process=" + lpparam.processName);
+                try {
+                    hookSystemServer(lpparam);
+                } catch (Throwable t) {
+                    log("hook system_server failed: " + t);
+                    XposedBridge.log(t);
+                }
+            } else {
+                log("handleLoadPackage: com.android.systemui process=" + lpparam.processName);
+                try {
+                    hookSystemUi(lpparam);
+                } catch (Throwable t) {
+                    log("hook systemui failed: " + t);
+                    XposedBridge.log(t);
+                }
+            }
+            return;
+        }
+        if (HyperOsCompatProfile.SHIM_ONLY.equals(profile)) {
+            log("handleLoadPackage: " + lpparam.packageName + " profile=shim-only process="
+                    + lpparam.processName);
             try {
-                hookSystemServer(lpparam);
+                injectCompatClassLoader(lpparam, false);
             } catch (Throwable t) {
-                log("hook system_server failed: " + t);
+                log("shim-only classloader inject failed: " + lpparam.packageName + ": " + t);
                 XposedBridge.log(t);
             }
             return;
         }
-        if ("com.android.systemui".equals(lpparam.packageName)) {
-            log("handleLoadPackage: com.android.systemui process=" + lpparam.processName);
-            try {
-                hookSystemUi(lpparam);
-            } catch (Throwable t) {
-                log("hook systemui failed: " + t);
-                XposedBridge.log(t);
-            }
-            return;
-        }
-        if (!TARGET_PACKAGES.contains(lpparam.packageName)) {
-            return;
-        }
-        log("handleLoadPackage: " + lpparam.packageName + " process=" + lpparam.processName);
-        injectCompatClassLoader(lpparam);
+        log("handleLoadPackage: " + lpparam.packageName + " profile=full-stack process="
+                + lpparam.processName);
+        injectCompatClassLoader(lpparam, true);
 
         try {
             if ("com.miui.tsmclient".equals(lpparam.packageName)) {
@@ -104,23 +102,26 @@ public class XposedInit implements IXposedHookLoadPackage {
     // ClassLoader 注入
     // ---------------------------------------------------------------------
 
-    private void injectCompatClassLoader(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void injectCompatClassLoader(XC_LoadPackage.LoadPackageParam lpparam,
+                                         boolean includeSupportJars) {
         ClassLoader cl = lpparam.classLoader;
         if (cl == null) {
             return;
         }
         String compat = resolveCompatJar(cl);
         List<String> support = new ArrayList<>();
-        addFrameworkJar(support, "miui-framework.jar");
-        // v0.5: 不再把 miuix.jar 作为 parent 注入。miuix.jar 内置了带 0x66 资源常量的
-        // androidx.startup 副本，会遮蔽目标 APK 自带的 0x7f 副本并导致启动崩溃；
-        // 静态分析显示 CN 账号/云服务/相册/云盘/钱包/智能卡均不需要 miuix 独有类。
-        addFrameworkJar(support, "micloud-sdk.jar");
-        addFrameworkJar(support, "com.xiaomi.nfc.jar");
-        addFrameworkJar(support, "com.nxp.nfc.jar");
-        addExisting(support, "/system/framework/com.android.nfc_extras.jar");
-        addExisting(support, "/system/framework/com.tms.nfc.jar");
-        addExisting(support, "/system/framework/com.tms.cosdl.jar");
+        if (includeSupportJars) {
+            addFrameworkJar(support, "miui-framework.jar");
+            // v0.5: 不再把 miuix.jar 作为 parent 注入。miuix.jar 内置了带 0x66 资源常量的
+            // androidx.startup 副本，会遮蔽目标 APK 自带的 0x7f 副本并导致启动崩溃；
+            // 静态分析显示 CN 账号/云服务/相册/云盘/钱包/智能卡均不需要 miuix 独有类。
+            addFrameworkJar(support, "micloud-sdk.jar");
+            addFrameworkJar(support, "com.xiaomi.nfc.jar");
+            addFrameworkJar(support, "com.nxp.nfc.jar");
+            addExisting(support, "/system/framework/com.android.nfc_extras.jar");
+            addExisting(support, "/system/framework/com.tms.nfc.jar");
+            addExisting(support, "/system/framework/com.tms.cosdl.jar");
+        }
 
         if (compat == null && support.isEmpty()) {
             log("injectCompatClassLoader: no jars found for " + lpparam.packageName);

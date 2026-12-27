@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ==========================================================
-# Redmi MiPay on AOSP v0.9.0 CN + Athens AOSP-NFC + 快捷刷卡 · late_start service
+# Redmi MiPay on AOSP v1.0.0 CN + Athens AOSP-NFC + 快捷刷卡 + HyperOS 兼容 profile · late_start service
 # - 安装权限 APK / LSPosed 兼容模块 APK（首次）
 # - 对国内版账号、云服务、相册、云盘、智能卡、钱包做权限补齐
 # 全部幂等，失败不阻断开机
@@ -65,6 +65,17 @@ while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ] && [ "$i" -lt 45 ];
 done
 log "boot_completed=$(getprop sys.boot_completed 2>/dev/null) waited=$i"
 
+# 0a) 国内网络/时间基础设施（v1.0）：类原生默认探测 gstatic / time.android.com 在国内易失败，
+# 导致 Wi-Fi 误报“网络受限”和 NTP 同步慢。使用国内可达的 204 探测与阿里云 NTP，持久化在 SettingsProvider。
+settings put global captive_portal_mode 1 >/dev/null 2>&1
+settings put global captive_portal_use_https 1 >/dev/null 2>&1
+settings put global captive_portal_http_url http://connectivitycheck.platform.hicloud.com/generate_204 >/dev/null 2>&1
+settings put global captive_portal_https_url https://connectivitycheck.platform.hicloud.com/generate_204 >/dev/null 2>&1
+settings put global captive_portal_fallback_url http://connectivitycheck.platform.hicloud.com/generate_204 >/dev/null 2>&1
+settings put global captive_portal_other_fallback_urls http://wifi.vivo.com.cn/generate_204 >/dev/null 2>&1
+settings put global ntp_server ntp.aliyun.com >/dev/null 2>&1
+log "network settings: captive_portal_mode=$(settings get global captive_portal_mode 2>/dev/null) use_https=$(settings get global captive_portal_use_https 2>/dev/null) ntp_server=$(settings get global ntp_server 2>/dev/null)"
+
 # 0) 快捷刷卡（v0.9.0）：双击电源键 / 双击 Home 键 / 双击小白条
 # - key_home_double_tap_action=1(MENU)：让 LineageOS 延迟 Home 单击以识别双击，
 #   LSPosed system_server hook 会把双击 Home 的 MENU Action 改成拉起智能卡刷卡页。
@@ -107,13 +118,13 @@ fi
 # 2) LSPosed 兼容模块 APK：首次自动安装；之后用户在 LSPosed 管理器启用并勾选作用域
 if [ -f "$LSPOSED_APK" ]; then
     cur_ver=$(dumpsys package "$LSPOSED_PKG" 2>/dev/null | grep -m1 'versionName=' | sed 's/.*versionName=//')
-    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "0.8" ]; then
+    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "1.0" ]; then
         log "LSPosed module already installed: $LSPOSED_PKG version=$cur_ver"
     else
         cp "$LSPOSED_APK" /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         chmod 644 /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         if install_retry /data/local/tmp/xiaomi-port-lsposed.apk; then
-            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 0.8, reboot and enable in LSPosed manager"
+            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 1.0, reboot and enable in LSPosed manager"
         else
             log "WARN LSPosed module auto-install failed; install $LSPOSED_APK manually"
         fi
