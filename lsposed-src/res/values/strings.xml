@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">小米服务栈兼容模块</string>
-    <string name="module_description">类原生 Android 17 / LineageOS 24：HyperOS 小米服务全栈兼容 + 按应用兼容 profile（miui.os.Build 等类桩）；智能卡、账号、云服务；快捷刷卡（双击电源键/Home键/小白条）</string>
+    <string name="module_description">类原生 Android 17 / LineageOS 24：HyperOS 小米服务全栈兼容 + 按应用身份伪装（Build/SystemProperties + miui.os.Build 等类桩）；智能卡、账号、云服务；快捷刷卡（双击电源键/Home键/小白条）</string>
 
     <string-array name="xposed_scope">
         <item>com.xiaomi.account</item>

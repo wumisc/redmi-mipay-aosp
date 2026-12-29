@@ -72,6 +72,12 @@ public class XposedInit implements IXposedHookLoadPackage {
             log("handleLoadPackage: " + lpparam.packageName + " profile=shim-only process="
                     + lpparam.processName);
             try {
+                HyperOsIdentity.apply(lpparam.packageName);
+            } catch (Throwable t) {
+                log("shim-only identity apply failed: " + lpparam.packageName + ": " + t);
+                XposedBridge.log(t);
+            }
+            try {
                 injectCompatClassLoader(lpparam, false);
             } catch (Throwable t) {
                 log("shim-only classloader inject failed: " + lpparam.packageName + ": " + t);
@@ -81,6 +87,12 @@ public class XposedInit implements IXposedHookLoadPackage {
         }
         log("handleLoadPackage: " + lpparam.packageName + " profile=full-stack process="
                 + lpparam.processName);
+        try {
+            HyperOsIdentity.apply(lpparam.packageName);
+        } catch (Throwable t) {
+            log("full-stack identity apply failed: " + lpparam.packageName + ": " + t);
+            XposedBridge.log(t);
+        }
         injectCompatClassLoader(lpparam, true);
 
         try {

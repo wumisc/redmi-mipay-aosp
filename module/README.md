@@ -1,8 +1,19 @@
-# Redmi MiPay on AOSP · v1.0.0「Athens 致敬版 + HyperOS 兼容 profile + 快捷刷卡」
+# Redmi MiPay on AOSP · v1.1.0「Athens 致敬版 + HyperOS per-app identity + 快捷刷卡」
 
 面向 **xaga / Redmi Note 11T Pro+（22041216C）**、Project Infinity-X 4.3（Android 17 / LineageOS 24 基线）、KernelSU。
 基于国行 HyperOS 4 资产：小米账号、小米云服务、小米云盘、小米相册、小米钱包、小米智能卡（交通卡/门禁卡）。
 v0.8.1 全栈基线已在真机验证；v0.9.0 新增的快捷刷卡 hook 在云主机完成构建/静态校验/JVM 单测，**尚未真机验证**（见仓库根目录 `README.md`）。
+
+## v1.1.0 深度优化：HyperOS 运行期身份伪装 + 云同步总开关
+
+- **`HyperOsIdentity`（仅在已勾选的 App 作用域进程内生效）**：
+  - 反射修正 `android.os.Build` 的 `MANUFACTURER=Xiaomi`、`BRAND=Redmi`、`MODEL=22041216C`、`DEVICE/PRODUCT=xaga`、`BOARD=mt6895`、`DISPLAY/ID/INCREMENTAL=OS4.0.11.0.XHPCNXM`、`FINGERPRINT=Xiaomi/xaga/xaga:<Android版本>/OS4.0.11.0.XHPCNXM/...:user/release-keys`、`TAGS=release-keys`、`TYPE=user`。
+  - hook `android.os.SystemProperties.get/getInt/getBoolean/getLong`：返回 HyperOS 属性（MIUI 版本、HyperOS 版本、区域、mod_device、厂商/机型/build 字段），隐藏 `ro.lineage.*`、`ro.modversion`、`ro.cm.version`、`ro.infinity.version` 等自定义 ROM 属性。
+  - 不修改 `Build.VERSION.RELEASE` / `SDK_INT`，避免 App 按 API 级别走错分支。
+  - `shim-only` 与 `full-stack` 两类作用域 App 都会应用；系统框架/SystemUI 不应用，NFC 包跳过。
+- **开机配置补齐**：`service.sh` 增加 `captive_portal_detection_enabled=1` 与 `sync_auto_setting=1`（相册云同步总开关），日志记录 `sync_auto=`。
+- **验证**：`tools/verify-module.py` `[OK]`；`HyperOsCompatProfileTest` 34 项、`HyperOsIdentityMapTest` 32 项、`DoubleTapTrackerTest` 15 项通过；**尚未真机验证**。
+- **版本**：模块 `v1.1.0-hyperos-identity`（versionCode 19），LSPosed APK `1.1`（versionCode 10）；`service.sh` 自动升级判断同步为 `1.1`。
 
 ## v1.0.0 新增：HyperOS 按应用兼容 profile + 国内网络/时间配置
 
@@ -37,7 +48,7 @@ v0.8.1 全栈基线已在真机验证；v0.9.0 新增的快捷刷卡 hook 在云
 ## 模块内布局（二进制仅存在于构建产物，不入 Git）
 
 ```
-files/XiaomiPortLsposed.apk                          LSPosed 兼容模块 APK（1.0；首次开机自动安装/升级）
+files/XiaomiPortLsposed.apk                          LSPosed 兼容模块 APK（1.1；首次开机自动安装/升级）
 files/MuyuMiCloudPerms.apk                           权限声明 APK
 system/framework/miui-compat-fix.jar                 兼容桩 dex（与 LSPosed APK 同一份 dex）
 system/framework/org.apache.http.legacy.jar          原 AOSP jar + 兼容桩 classes2.dex
@@ -57,7 +68,7 @@ post-fs-data.sh / service.sh / customize.sh / module.prop / system.prop / sepoli
 ## 刷入 / 升级（KernelSU）
 
 1. KernelSU 管理器刷入模块 zip → 重启。
-2. 首次开机等待 `service.sh` 自动安装/升级 LSPosed 兼容模块（1.0）并授权（约 1 分钟）。
+2. 首次开机等待 `service.sh` 自动安装/升级 LSPosed 兼容模块（1.1）并授权（约 1 分钟）。
 3. 打开 LSPosed 管理器 → 启用「小米服务栈兼容模块」→ 勾选 **9 个作用域**：
    `com.xiaomi.account`、`com.miui.cloudservice`、`com.miui.tsmclient`、`com.mipay.wallet`、`com.miui.nextpay`、`com.miui.gallery`、`com.miui.newmidrive`、**`com.android.systemui`**、**`android`（系统框架）**。
    **不要勾选 `com.android.nfc`**。

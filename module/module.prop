@@ -1,6 +1,6 @@
 id=redmi-mipay-aosp-poc
 name=Redmi MiPay on AOSP (Full Stack PoC)
-version=v1.0.0-hyperos-compat
-versionCode=18
+version=v1.1.0-hyperos-identity
+versionCode=19
 author=wumisc
-description=类原生实验模块 v1.0.0（致敬 Athens）：HyperOS 按应用兼容 profile（小米服务全栈注入完整支持库；其他 LSPosed 作用域 App 仅注入 miui.os.Build/MiuiSettings 兼容桩）；国内 captive portal/NTP 默认配置；AOSP NFC + NfcCompat(mi_nfc)+永久 sepolicy；CN 账号/云服务/云盘/相册同步/钱包及 arm64 原生库；快捷刷卡（双击电源键 / Home 键 / 小白条）
+description=类原生实验模块 v1.0.0（致敬 Athens）：HyperOS 按应用身份伪装（Build 字段 + SystemProperties.get 全量伪装 + 兼容桩，隐藏 LineageOS 属性；小米服务全栈注入完整支持库）；国内 captive portal/NTP 默认配置与相册云同步总开关；AOSP NFC + NfcCompat(mi_nfc)+永久 sepolicy；CN 账号/云服务/云盘/相册同步/钱包及 arm64 原生库；快捷刷卡（双击电源键 / Home 键 / 小白条）

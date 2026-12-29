@@ -288,3 +288,17 @@
 2. 起 `xiaomi-aosp-enhance` 骨架：电话规则引擎 + `CallScreeningService` + 默认短信过滤 MVP + JVM 单测。
 3. 日历农历/节假日兜底（CN 小米日历依赖评估 / AOSP 日历补丁）。
 4. MiPush 系统推送框架与通用 OAID Provider 方案评估。
+
+
+---
+
+## 11. v1.1.0 深度优化记录（2026-12-29）
+
+- **per-app HyperOS 身份伪装（`HyperOsIdentity` + `HyperOsIdentityMap`）**：
+  - 在 LSPosed 作用域 App 进程内修正 `android.os.Build` 12 个字段（厂商/品牌/机型/设备/主板/版本号/fingerprint/tags/type/INCREMENTAL）并 hook `SystemProperties.get/getInt/getBoolean/getLong`，返回 xaga 国行 HyperOS 属性；
+  - 隐藏 `ro.lineage.*`、`ro.modversion`、`ro.cm.version`、`ro.omni.version`、`ro.havoc.version`、`ro.infinity.version` 等自定义 ROM 标识；
+  - 不修改 `Build.VERSION.RELEASE` / `SDK_INT`，避免影响 App 对 Android API 级别的判断；
+  - 系统框架 / SystemUI 仍只做快捷刷卡 hook；`com.android.nfc` 跳过；小米服务全栈与普通作用域 App 都适用。
+- **开机设置补齐**：`captive_portal_detection_enabled=1`、`sync_auto_setting=1` 持久化；service.sh 日志增加 `sync_auto=`。
+- **测试**：新增 `HyperOsIdentityMapTest` 32 项；累计 `HyperOsCompatProfileTest` 34 + `HyperOsIdentityMapTest` 32 + `DoubleTapTrackerTest` 15 项通过；`verify-module.py` `[OK]`。
+- **尚未真机验证**：需要在真机日志中确认 `identity applied pkg=... fieldsOk=12 fieldsFailed=0 propHookGroups=4`（或至少 propHookGroups>=1），以及目标 App 的 `Build.MODEL/FINGERPRINT` 与 `ro.lineage.version` 已伪装。

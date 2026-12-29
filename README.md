@@ -4,11 +4,21 @@
 
 > 本仓库**只保存源码、脚本与文档**，不包含任何第三方 APK/JAR/SO 或打包后的模块 zip（完整包见下方“模块包下载”）。
 
-## 当前版本：v1.0.0（HyperOS 按应用兼容 profile + 国内网络/时间配置）
+## 当前版本：v1.1.0（HyperOS per-app 运行期身份伪装）
 
-`module/module.prop`：`version=v1.0.0-hyperos-compat`，`versionCode=18`
+`module/module.prop`：`version=v1.1.0-hyperos-identity`，`versionCode=19`
 
-### v1.0.0 新增：HyperOS 兼容 profile + 国内网络/时间默认配置
+### v1.1.0 深度优化：HyperOS 运行期身份伪装 + 云同步总开关
+
+- **`HyperOsIdentity`（只在已勾选的 App 作用域进程内生效）**：
+  - 反射修正 `android.os.Build`：`MANUFACTURER=Xiaomi`、`BRAND=Redmi`、`MODEL=22041216C`、`DEVICE/PRODUCT=xaga`、`BOARD=mt6895`、`DISPLAY/ID/INCREMENTAL=OS4.0.11.0.XHPCNXM`、`FINGERPRINT=Xiaomi/xaga/xaga:<Android版本>/OS4.0.11.0.XHPCNXM/...:user/release-keys`、`TAGS=release-keys`、`TYPE=user`。
+  - hook `SystemProperties.get/getInt/getBoolean/getLong`：返回 HyperOS 属性（MIUI/HyperOS 版本、区域、mod_device、厂商/机型/build 字段），隐藏 `ro.lineage.*`、`ro.modversion`、`ro.cm.version`、`ro.infinity.version` 等自定义 ROM 属性。
+  - 不修改 `Build.VERSION.RELEASE` / `SDK_INT`，避免 App 按 Android API 级别走错分支。
+  - `shim-only` 与 `full-stack` 作用域 App 都应用；系统框架/SystemUI 不应用，`com.android.nfc` 跳过。
+- **开机配置补齐**：`service.sh` 增加 `captive_portal_detection_enabled=1` 与 `sync_auto_setting=1`（相册云同步总开关）。
+- **验证状态**：`tools/verify-module.py` `[OK]`；JVM 单测 34 + 32 + 15 项通过；**尚未真机验证**。
+
+### v1.0.0：HyperOS 兼容 profile + 国内网络/时间默认配置
 
 - **HyperOS 按应用兼容 profile（直接复用 LSPosed 作用域作为开关）**：
   - 小米服务全栈 7 个包（`com.xiaomi.account`、`com.miui.cloudservice`、`com.miui.tsmclient`、`com.mipay.wallet`、`com.miui.nextpay`、`com.miui.gallery`、`com.miui.newmidrive`）继续注入 `miui-framework` / `micloud-sdk` / NFC 支持库并执行原有 TSM/账号 hook。
@@ -60,9 +70,12 @@
 
 ## 模块包下载（不上传 GitHub）
 
-- **v1.0.0 完整包（约 306 MB，320,838,362 bytes，SHA-256 `8239cc0e37265c5bf517f08cda68bd7362965e936b3145943880f4b604b1628c`）**：
+- **v1.1.0 完整包（约 306 MB，320,844,133 bytes，SHA-256 `72487e9fc3bf01db1cd3f98ef52290bc60a78c46963cf83ced4ef8de49abc97e`）**：
+  https://aka.doubaocdn.com/s/2qAIPtUylm
+  - 新增 HyperOS per-app 运行期身份伪装（Build 字段 + SystemProperties + 隐藏 LineageOS 属性）与 `sync_auto_setting=1`；**尚未真机验证**。刷入后等待 `service.sh` 自动升级 LSPosed 模块到 1.1，再在 LSPosed 中勾选全栈 9 个作用域并重启。
+- v1.0.0 回退包（约 306 MB，320,838,362 bytes，SHA-256 `8239cc0e37265c5bf517f08cda68bd7362965e936b3145943880f4b604b1628c`）：
   https://aka.doubaocdn.com/s/e0orSxepF6
-  - 新增 HyperOS 按应用兼容 profile（普通作用域 App 仅注入 MIUI 兼容桩）与国内 captive portal / NTP 默认配置；**尚未真机验证**。刷入后等待 `service.sh` 自动升级 LSPosed 模块到 1.0，再在 LSPosed 中勾选全栈 9 个作用域并重启。
+  - HyperOS 按应用兼容 profile（普通作用域 App 仅注入 MIUI 兼容桩）与国内 captive portal / NTP 默认配置；尚未真机验证。
 - v0.9.0 回退包（约 306 MB，320,835,885 bytes，SHA-256 `611f26f9bb8be478024d310c4dbc499657fbc37279c65d49518942c9f0416b80`）：
   https://aka.doubaocdn.com/s/MBYq2uHjwN
   - 双击电源键 / Home 键 / 小白条快捷刷卡；尚未真机验证。
@@ -91,6 +104,7 @@
 | `tools/verify-module.py` | 模块静态自检（v0.9.0 / versionCode 17，含快捷刷卡 dex 标记） |
 | `tools/test-quick-swipe.sh` | 快捷刷卡双击状态机 JVM 单元测试（15 项，无需设备） |
 | `tools/test-hyperos-profile.sh` | HyperOS 按应用兼容 profile 判定 JVM 单测（34 项，无需设备） |
+| `tools/test-hyperos-identity.sh` | HyperOS 运行期身份映射 JVM 单测（32 项，无需设备） |
 | `tools/build-module.sh` | 打包 `module/` 为 `dist/redmi-mipay-aosp-poc-<version>.zip` |
 | `tools/collect-*.sh`、`tools/extract-stock-pay.sh`、`tools/fetch_payload_range.py`、`tools/analyze-components.py` | 取包/采集/分析脚本 |
 | `tools/prepare-los-v05.py`、`v04`、`v03`、`stage-module-v2.py` | 历史版本构建脚本 |
@@ -104,6 +118,7 @@ python3 tools/prepare-los-v06.py
 python3 tools/verify-module.py     # 应输出 [OK]
 bash tools/test-quick-swipe.sh     # 快捷刷卡双击状态机单测（可选）
 bash tools/test-hyperos-profile.sh # HyperOS 兼容 profile 判定单测（可选）
+bash tools/test-hyperos-identity.sh # HyperOS 身份映射单测（可选）
 bash tools/build-module.sh
 ```
 
