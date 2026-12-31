@@ -157,10 +157,17 @@ if [ -f "$LSPOSED_APK" ]; then
     else
         cp "$LSPOSED_APK" /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         chmod 644 /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
-        if install_retry /data/local/tmp/xiaomi-port-lsposed.apk; then
+        # 先单次尝试覆盖安装，避免签名不一致时在 install_retry 里空转 90 秒
+        if pm install -r --user 0 /data/local/tmp/xiaomi-port-lsposed.apk >/dev/null 2>&1; then
             log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 1.2, enable scope in LSPosed manager after reboot"
         else
-            log "WARN LSPosed module auto-install failed; install $LSPOSED_APK manually"
+            log "WARN direct update failed (prev=${cur_ver:-none}); uninstalling old module app and reinstalling 1.2"
+            pm uninstall --user 0 "$LSPOSED_PKG" >/dev/null 2>&1
+            if install_retry /data/local/tmp/xiaomi-port-lsposed.apk; then
+                log "LSPosed module clean-reinstalled -> 1.2 (old signature mismatched or update blocked)"
+            else
+                log "WARN LSPosed module auto-install failed; install $LSPOSED_APK manually"
+            fi
         fi
     fi
 fi

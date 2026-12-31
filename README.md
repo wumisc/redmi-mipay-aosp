@@ -14,7 +14,7 @@
   - v1.1.1 的 `post-fs-data.sh` 只做属性伪装、残留清理、SELinux label 与模块源文件校验，不再自建任何 overlay；挂载完全交给 KernelSU magic mount（该设备实测 KSU overlay 可正常覆盖全部模块目录）。
   - `service.sh` 在启动完成后校验 `/system`、`/system_ext` 覆盖文件清单、检查 `/proc/mounts` 是否仍有旧版 `mipay-ovl`、并输出 `lspctl status` 诊断；去掉固定 `sleep 45`，启动完成后直接进入 `wait_pm` 轮询。
 - **SystemUI 小白条双击输入热路径去 Binder 化**：`BottomDoubleTapObserver` 原先在每次 `ACTION_DOWN` 都在 SystemUI 主线程同步调用 `Settings.Secure.getInt(navigation_mode)` 与 `WindowManager.getMaximumWindowMetrics()`；现在改为 `Application.onCreate` 后由独立 `HandlerThread` 异步初始化，导航模式用 `ContentObserver` 更新、屏幕尺寸/手势条高度用 `ComponentCallbacks` 异步刷新，`dispatchInputEvent` 热路径只读 volatile 缓存；初始化前直接忽略触摸。同时仅挂 SystemUI / system_server 主进程，避免多进程重复 hook。
-- **LSPosed 模块 APK** 升级到 `versionCode=11 / versionName=1.2`，`service.sh` 自动更新判断改为 `1.2`。
+- **LSPosed 模块 APK** 升级到 `versionCode=11 / versionName=1.2`，`service.sh` 自动更新判断改为 `1.2`；构建脚本固定使用 `keys/xiaomiport-debug.keystore`，避免每次构建清空 `build/` 后重新生成密钥导致 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`；设备上旧版 0.7 签名不一致时，`service.sh` 会自动卸载旧模块 App 后全新安装 1.2。
 - **验证状态**：`sh -n`、JVM 单测 15+34+32 项、`tools/verify-module.py` `[OK]`、APK 签名校验通过；**因当前执行策略禁止整机重启，尚未在 xaga 重启后复验**。设备实测（重启前）确认当前 LSPosed `System server: not connected`、模块作用域为 0，Xposed hook 实际未激活。
 
 ### v1.1.0（HyperOS per-app 运行期身份伪装）
@@ -81,8 +81,8 @@
 
 ## 模块包下载（不上传 GitHub）
 
-- **v1.1.1 完整包（约 306 MB，320,846,263 bytes，SHA-256 `08566520860137f36c4dbca18c11cbcd7d63adc28017ac7d0ff393334bfcef3d`）**：
-  https://aka.doubaocdn.com/s/CUEw2fUYnL
+- **v1.1.1 完整包（约 306 MB，320,846,426 bytes，SHA-256 `3653f554933ad046e0ee39eec9f371108c63c9c78c62f13925f3ead617e50b33`）**：
+  https://aka.doubaocdn.com/s/Z9ffVh533W
   - 修复启动期与 KernelSU 双层 overlay 导致的 SystemUI/系统应用 Resources NPE 崩溃循环；去掉固定 45 秒启动等待；SystemUI 小白条双击输入热路径异步缓存；LSPosed 模块 1.2。刷入后重启，等待 `service.sh` 完成（日志新增 `module overlay files`、`no legacy tmpfs overlay`、`lsposed status`）。
 - **v1.1.0 完整包（约 306 MB，320,844,133 bytes，SHA-256 `72487e9fc3bf01db1cd3f98ef52290bc60a78c46963cf83ced4ef8de49abc97e`）**：
   https://aka.doubaocdn.com/s/2qAIPtUylm

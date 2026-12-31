@@ -41,6 +41,9 @@ D8 = BUILD_TOOLS / "d8"
 ZIPALIGN = BUILD_TOOLS / "zipalign"
 JAVAC = Path("/home/user/tools/jdk/bin/javac")
 KEYTOOL = Path("/home/user/tools/jdk/bin/keytool")
+# 模块 APK 的签名密钥必须跨构建固定，否则 build_lsposed() 清理 build/ 后重新生成密钥，
+# 设备上 pm install -r 会因 INSTALL_FAILED_UPDATE_INCOMPATIBLE 永远无法升级。
+LSPOSED_KEYSTORE = ROOT / "keys/xiaomiport-debug.keystore"
 
 # v0.5 国内版全栈资产（CN OTA / 用户提供 / 国内应用源），所有非钱包组件统一重签 nfc 证书，
 # 保持与已安装的 v0.4.x 模块包（同为 nfc 证书）签名一致，避免系统应用升级签名冲突。
@@ -564,7 +567,8 @@ def build_lsposed() -> Path:
          str(BUILD / "withdex-unaligned.apk"), str(BUILD / "aligned.apk")],
         stdout=subprocess.DEVNULL)
 
-    ks = BUILD / "debug.keystore"
+    ks = LSPOSED_KEYSTORE
+    ks.parent.mkdir(parents=True, exist_ok=True)
     if not ks.exists():
         run([str(KEYTOOL), "-genkeypair", "-keystore", str(ks),
              "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
