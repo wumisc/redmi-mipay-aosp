@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ==========================================================
-# Redmi MiPay on AOSP v1.1.0 CN + Athens AOSP-NFC + 快捷刷卡 + HyperOS per-app identity · late_start service
+# Redmi MiPay on AOSP v1.1.1 CN + Athens AOSP-NFC + 快捷刷卡 + HyperOS per-app identity · late_start service
 # - 安装权限 APK / LSPosed 兼容模块 APK（首次）
 # - 对国内版账号、云服务、相册、云盘、智能卡、钱包做权限补齐
 # 全部幂等，失败不阻断开机
@@ -93,14 +93,45 @@ settings put secure double_tap_power_button_gesture_enabled 0 >/dev/null 2>&1
 settings put global power_button_double_press 3 >/dev/null 2>&1
 log "quick swipe settings: home_double_tap=$(settings get system key_home_double_tap_action 2>/dev/null) camera_disabled=$(settings get secure camera_double_tap_power_gesture_disabled 2>/dev/null) wallet_enabled=$(settings get secure double_tap_power_button_gesture_enabled 2>/dev/null) power_double=$(settings get global power_button_double_press 2>/dev/null)"
 
-# 给 PackageManager / dexopt 留出稳定窗口，避免开机瞬间 binder transaction 失败
-sleep 45
-
-# boot_completed 置位瞬间 PackageManager 可能仍在忙（事务失败），等到 pm 真正可用再操作
+# boot_completed 置位瞬间 PackageManager 可能仍在忙（事务失败），直接进入 wait_pm 轮询：
+# 连续 3 次成功（间隔 5s）才继续，既避免固定 45 秒等待拖慢开机，也不会在 system_server 忙时操作。
 if wait_pm; then
     log "package service ready"
 else
     log "WARN package service not ready after wait, continuing anyway"
+fi
+
+# 0b) 校验 KernelSU magic mount 已生效（post-fs-data 阶段看不到挂载，只能延后到这里检查）
+mount_ok=0
+mount_missing=0
+for f in /system/framework/miui-compat-fix.jar \
+         /system/system_ext/framework/com.nxp.nfc.jar \
+         /system/system_ext/framework/com.xiaomi.nfc.jar \
+         /system/system_ext/framework/micloud-sdk.jar \
+         /system/system_ext/framework/miui-framework.jar \
+         /system/system_ext/priv-app/NfcCompat/NfcCompat.apk \
+         /system/system_ext/app/MIpay/lib/arm64/libmmkv.so \
+         /system/app/SecureElement/SecureElement.apk; do
+    if [ -f "$f" ]; then
+        mount_ok=$((mount_ok + 1))
+    else
+        mount_missing=$((mount_missing + 1))
+        log "WARN mount missing: $f"
+    fi
+done
+log "module overlay files: ok=$mount_ok missing=$mount_missing"
+if grep -q 'mipay-ovl' /proc/mounts 2>/dev/null; then
+    log "WARN legacy tmpfs overlay still mounted (reboot required to drop old post-fs-data mount)"
+else
+    log "no legacy tmpfs overlay in /proc/mounts"
+fi
+
+# 0c) LSPosed 状态探针：system_server 未连接时所有 Xposed hook 都不会生效
+if command -v lspctl >/dev/null 2>&1; then
+    lsp_state=$(lspctl status 2>/dev/null | tr '\n' ';' | sed 's/;/; /g')
+    log "lsposed status: ${lsp_state:-unavailable}"
+else
+    log "lsposed status: lspctl not found"
 fi
 
 # 1) 权限声明 APK（micloud-sdk / Mi Cloud 需要的 normal 权限）；已装则跳过
@@ -121,13 +152,13 @@ fi
 # 2) LSPosed 兼容模块 APK：首次自动安装；之后用户在 LSPosed 管理器启用并勾选作用域
 if [ -f "$LSPOSED_APK" ]; then
     cur_ver=$(dumpsys package "$LSPOSED_PKG" 2>/dev/null | grep -m1 'versionName=' | sed 's/.*versionName=//')
-    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "1.1" ]; then
+    if pkg_installed "$LSPOSED_PKG" && [ "$cur_ver" = "1.2" ]; then
         log "LSPosed module already installed: $LSPOSED_PKG version=$cur_ver"
     else
         cp "$LSPOSED_APK" /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         chmod 644 /data/local/tmp/xiaomi-port-lsposed.apk 2>/dev/null
         if install_retry /data/local/tmp/xiaomi-port-lsposed.apk; then
-            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 1.1, reboot and enable in LSPosed manager"
+            log "LSPosed module installed/updated (prev=${cur_ver:-none}) -> 1.2, enable scope in LSPosed manager after reboot"
         else
             log "WARN LSPosed module auto-install failed; install $LSPOSED_APK manually"
         fi

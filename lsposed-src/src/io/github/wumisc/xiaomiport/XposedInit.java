@@ -1,5 +1,6 @@
 package io.github.wumisc.xiaomiport;
 
+import android.app.Application;
 import android.content.Context;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -50,6 +51,10 @@ public class XposedInit implements IXposedHookLoadPackage {
         }
         if (HyperOsCompatProfile.SYSTEM_HOOK.equals(profile)) {
             if ("android".equals(lpparam.packageName)) {
+                // 只挂 system_server 主进程，避免 LSPosed 把钩子装进其它 android 包进程。
+                if (!"android".equals(lpparam.processName)) {
+                    return;
+                }
                 log("handleLoadPackage: android process=" + lpparam.processName);
                 try {
                     hookSystemServer(lpparam);
@@ -58,6 +63,11 @@ public class XposedInit implements IXposedHookLoadPackage {
                     XposedBridge.log(t);
                 }
             } else {
+                // SystemUI 的多进程组件（如 :tuner 等）不需要触摸监听，只挂主进程。
+                if (lpparam.processName != null
+                        && !"com.android.systemui".equals(lpparam.processName)) {
+                    return;
+                }
                 log("handleLoadPackage: com.android.systemui process=" + lpparam.processName);
                 try {
                     hookSystemUi(lpparam);
@@ -561,6 +571,24 @@ public class XposedInit implements IXposedHookLoadPackage {
     private void hookSystemUi(XC_LoadPackage.LoadPackageParam lpparam) {
         final ClassLoader cl = lpparam.classLoader;
         final BottomDoubleTapObserver observer = new BottomDoubleTapObserver();
+        // 在 Application.onCreate 后启动后台初始化线程（导航模式/屏幕尺寸），
+        // 确保 dispatchInputEvent 热路径完全不触发 Settings / WindowManager 的同步 Binder 调用。
+        try {
+            XposedBridge.hookAllMethods(Application.class, "onCreate", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject instanceof Context) {
+                            observer.prime((Context) param.thisObject);
+                        }
+                    } catch (Throwable t) {
+                        log("SystemUI observer prime failed: " + t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            log("hook Application.onCreate failed: " + t);
+        }
         try {
             Class<?> receiver = XposedHelpers.findClassIfExists(
                     "android.view.InputEventReceiver", cl);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""模块自检（v1.1.0：AOSP NFC + mi_nfc + CN 全栈 + 快捷刷卡 + HyperOS 按应用身份伪装）：
+"""模块自检（v1.1.1：AOSP NFC + mi_nfc + CN 全栈 + 快捷刷卡 + HyperOS 按应用身份伪装 + 启动稳定性修复）：
 - 确认旧 NQNfcNci / APEX 替换 / 隐藏 NfcNci 的残留已清除，AOSP NFC 路线无 .replace
 - NfcCompat(io.github.wumisc.minfc) 已编译、nfc 签名、sharedUserId=android.uid.nfc、含 mi_nfc
 - CN MITSMClient 已含 knownCerts(3 权限) + athensIsWalletFeatureCaller 特征提供者补丁并用 nfc 重签
@@ -274,7 +274,7 @@ def main() -> int:
                 ok = False
         dump = subprocess.run([str(AAPT2), "dump", "xmltree", "--file", "AndroidManifest.xml", str(lsp)],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
-        for needle in ("xposedmodule", "xposeddescription", "xposedminversion", "xposedscope", "io.github.wumisc.xiaomiport", 'versionName(0x0101021c)="1.1"'):
+        for needle in ("xposedmodule", "xposeddescription", "xposedminversion", "xposedscope", "io.github.wumisc.xiaomiport", 'versionName(0x0101021c)="1.2"'):
             if needle not in dump:
                 print(f"[FAIL] LSPosed 模块 Manifest 缺少 {needle}")
                 ok = False
@@ -288,7 +288,8 @@ def main() -> int:
                 ok = False
             for quick_needle in (b"com.miui.tsmclient.ui.quick.DoubleClickActivity",
                                  b"GestureLauncherService", b"dispatchInputEvent",
-                                 b"double_click_power", b"com_miui_home"):
+                                 b"double_click_power", b"com_miui_home",
+                                 b"XiaomiPortQuickSwipe"):
                 if quick_needle not in dex:
                     print(f"[FAIL] LSPosed 1.1 缺少快捷刷卡 hook 标记: {quick_needle!r}")
                     ok = False
@@ -298,7 +299,7 @@ def main() -> int:
                 if profile_needle not in dex:
                     print(f"[FAIL] LSPosed 1.1 缺少兼容 profile 标记: {profile_needle!r}")
                     ok = False
-        print("[info] LSPosed 1.1 module manifest/dex entries OK")
+        print("[info] LSPosed 1.2 module manifest/dex entries OK")
 
     # 兼容 jar 必须与模块 APK 同步（同一份 dex）
     compat = MOD / "system/framework/miui-compat-fix.jar"
@@ -363,12 +364,27 @@ def main() -> int:
     if "HyperOS per-app identity" not in service_text:
         print("[FAIL] service.sh 未更新 HyperOS 兼容 profile 版本说明")
         ok = False
+    if "sleep 45" in service_text:
+        print("[FAIL] service.sh 仍包含固定 sleep 45 启动等待")
+        ok = False
+    if "module overlay files:" not in service_text or "lsposed status:" not in service_text:
+        print("[FAIL] service.sh 缺少挂载/LSPosed 启动诊断日志")
+        ok = False
+
+    pfd_text = (MOD / "post-fs-data.sh").read_text(encoding="utf-8") if (MOD / "post-fs-data.sh").exists() else ""
+    for forbidden in ("mount_overlay_tmpfs", "prepare_stage", "mount -t overlay"):
+        if forbidden in pfd_text:
+            print(f"[FAIL] post-fs-data.sh 仍包含旧 tmpfs overlay 逻辑: {forbidden!r}")
+            ok = False
+    if "KernelSU magic mount only" not in pfd_text:
+        print("[FAIL] post-fs-data.sh 未标明仅使用 KernelSU magic mount")
+        ok = False
 
     mp = MOD / "module.prop"
     if mp.exists():
         text = mp.read_text(encoding="utf-8")
-        if "v1.1.0-hyperos-identity" not in text or "versionCode=19" not in text:
-            print("[FAIL] module.prop 不是 v1.1.0-hyperos-identity / versionCode=19")
+        if "v1.1.1-stability" not in text or "versionCode=20" not in text:
+            print("[FAIL] module.prop 不是 v1.1.1-stability / versionCode=20")
             ok = False
 
     print("[OK]" if ok else "[FAILED]")
